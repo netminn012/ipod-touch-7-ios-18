@@ -50,7 +50,7 @@ Phase 3 (差分) と Phase 4 (A–E 判定) をまとめた文書。根拠は SO
 | 10 | Legacy-iOS-Kit | **B** | Linux バイナリ一式あり。ただし ramdisk はキー依存で iOS 18 は明示拒否 (restore.sh L13959)。補助ツールとして |
 | 11 | turdus PongoOS + sep_racer | **C** | ローダ層は socnum のみで分岐し 0x8010 は明示対象 (sep.c L2089–2124) = 原理は A 相当。ただし sep_racer はクローズドで `sep_flag 0x12` の意味が不明。値を変える必要が出た場合に手が出せない |
 | 12 | SEP ファーム (j171) の起動時ロード | **B** | 機構は T8010 で実績あり (iPad 6)。N112 向けの変数は DT 前提 (sep_setup の panic 条件) と SEP 永続データの世代引き継ぎ (未確認) |
-| 13 | palera1n KPF (iOS15 ブランチ) | **C** | **必須修正を特定**: `ipad6_ipados18` 判定 (kpf/main.c L5110–5123) の model リストが iPad7,1〜7,6 のみで **iPod9,1 が含まれない**。ここに iPod9,1 を足さないと graft 検証無効化と boot_args 18 形式化が発動しない。カーネルが同一バイナリのためパターン側は問題ない見込み |
+| 13 | palera1n KPF (iOS15 ブランチ) | **C** | **必須修正を特定**: `ipad6_ipados18` 判定 (kpf/main.c L2641–2652) の model リストが iPad7,1〜7,6 のみで **iPod9,1 が含まれない**。ここに iPod9,1 を足さないと graft 検証無効化と boot_args 18 形式化が発動しない。カーネルが同一バイナリのためパターン側は問題ない見込み |
 | 14 | palera1n CLI / jbinit | **A** | 公式サポートに iPod touch 7 × iOS 15 が明記 (palera1n.1)。setup_fakefs は本手法では未使用 |
 | 15 | カーネル (kernelcache.release.ipad7c) | **A** | 無改造で IM4M 包み直しのみ。iPad 6 の実績どおり |
 | 16 | LLB (N112 の 15.8.8) | **B** | 復号は gaster kbag (キー不要) か Firmware Keys の二経路。パッチ連鎖 (iBoot64Patcher→iBootPatch2→IM4M) は設計済み |

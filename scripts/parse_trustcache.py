@@ -1,17 +1,30 @@
 #!/usr/bin/env python3
-"""Parse iOS trustcache IM4P sidecars and test the v2 entry-format hypothesis.
+"""Parse iOS trustcache IM4P sidecars (v2 entry format, verified 2026-12-20).
 
-Hypothesis (from img4tool's trustcache format, to be verified against data):
+Entry format (Apple v2 trustcache, verified against real data):
   IM4P payload = trustcache blob:
     u32 version  (== 2, LE)
     u8  uuid[16]
     u32 count    (number of entries, LE)  -- at offset 20, NOT offset 4
     count * entry[24]:
-      u8 cdhash[20]   (SHA-1 cdhash)
-      u8 hash_type    (1 == SHA-1)
+      u8 cdhash[20]            (SHA-256(CodeDirectory)[:20])
+      u8 hash_type             (2 == SHA-256; 1 == SHA-1)
       u8 flags
-      u8 reserved[2]
+      u8 constraint_category   (Launch Constraint カテゴリ)
+      u8 reserved0
   Total payload = 24 + 24*count.
+
+  NOTE: an older reading split the 4 tail bytes as u16 hash_type + u16
+  category (Henze's gist notation). That is numerically identical on the
+  present data (flags == 0 and reserved0 == 0 for all 119 entries, so the
+  u16 values equal the u8 values), but it mislabels the fields: byte 21 is
+  flags and byte 23 is reserved0. The 4x u8 layout above is the correct
+  struct; a nonzero flags byte would make the u16 hash_type read wrong
+  (e.g. flags=1 -> 0x0102 = 258). Real-data check 2026-12-20: byte 20 == 2
+  for all 119 entries, byte 21 == 0 for all 119, byte 23 == 0 for all 119,
+  byte 22 distribution == the constraint_category distribution recorded
+  in docs/stageA-rootfs-report.md 追記6 (System {0:70, 1:1, 2:6, 4:5, 5:7},
+  App {1:16, 2:14}).
 
   NOTE: hexdump of the real files shows the header is version+uuid+count:
     System: 02 00 00 00 | 22 7c 1d 1d 74 92 4c 24 b3 2d a5 83 75 5d a9 84 | 59 00 00 00
@@ -80,13 +93,14 @@ def parse_trustcache(payload: bytes, name: str):
         entries = []
         for k in range(n):
             e = payload[24 + 24*k: 24 + 24*(k+1)]
-            cdhash, htype, flags, res = e[:20], e[20], e[21], e[22:24]
-            entries.append((cdhash, htype, flags, res))
+            cdhash, htype, flags, ccat, res0 = e[:20], e[20], e[21], e[22], e[23]
+            entries.append((cdhash, htype, flags, ccat, res0))
         # distribution of the 4 tail bytes
         from collections import Counter
         print(f"  hash_type values: {Counter(e[1] for e in entries)}")
         print(f"  flags values:     {Counter(e[2] for e in entries)}")
-        print(f"  reserved values:  {Counter(e[3] for e in entries)}")
+        print(f"  constraint_category values: {Counter(e[3] for e in entries)}")
+        print(f"  reserved0 values: {Counter(e[4] for e in entries)}")
         # any duplicate cdhashes?
         cds = [e[0] for e in entries]
         print(f"  unique cdhashes: {len(set(cds))} / {len(cds)}")

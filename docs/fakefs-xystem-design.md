@@ -38,23 +38,23 @@ iPad 6 方式の要点は、この契約を **palera1n の setup_fakefs に作�
 |---|---|---|
 | 前提：17.7.x インストール済み | 前提：**15.8.8（19H422）インストール済み**。2026-12-18 時点で **15.8.8 は署名中**（api.ipsw.me で確認。15.8.7 以前は全て unsigned）。署名停止時は復元経路が消滅するため、実施直前に再確認が必須 | analysed（署名は 2026-12-18 に実測） |
 | SSHRD `./sshrd.sh 17.7` → `./sshrd.sh boot` | SSHRD `./sshrd.sh 15.8`（引数の正確な形式は SSHRD_Script の README で実施時に確認）→ `./sshrd.sh boot`。Darwin 21 のため Linux ホスト可（PRE_DEVICE_READINESS §1 と整合） | needs-device-verification |
-| onboard blob dump：`dd if=/dev/disk2 of=/mnt5/disk2.bin` → ホストで `img4 -i disk2.bin -m IM4M` | 同じ。**ワイプ前に必ず実施**（IM4M の調達元。ワイプ後は再ダンプも可能だが、念のため事前に取得して保管する） | analysed |
+| onboard blob dump：`dd if=/dev/disk2 of=/mnt5/disk2.bin` → ホストで `img4 -i disk2.bin -m IM4M` | 同じ。**ワイプ前に必ず実施**（IM4M の調達元。ワイプ後は再ダンプも可能だが、念のため事前に取得して保管する）。dd の前に `mount_tmpfs /mnt5` が必要（runbook B-1。README「Mount tmpfs」節） | analysed |
 | LLB：17.7 IPSW の LLB を Firmware Keys で復号 → iBoot64Patcher → iBootPatch2 → IM4M で再署名 → LLB.img4 | 15.8.8 IPSW の LLB を使用。復号は完了済み（`build/llb/LLB.n112.dec.bin`、iBoot-7459.140.15＝iOS15 クラス）。パッチは iBootPatch2 修正版でビルド後に適用 | statically verified（復号まで） |
 | Preboot マウント：`mount_apfs /dev/disk1s5 /mnt6`、`cat /mnt6/active` で boot-manifest-hash を確認 | 同じ。15 の Preboot も hash フォルダ＋`active` の骨格は同一系統（cryptex-design.md §3）。**slice 番号は実機で `ls /dev/disk1s*` で確認し、決め打ちしない** | needs-device-verification |
 | cryptex1/currend 作成：17 の current から apticket/root_hash/trustcache を複製 | 15 には cryptex1 が存在しないため**器から新規作成**。設計は cryptex-design.md §4（`scripts/build_cryptex_container.py`＋ドライラン済み）。apticket は自機 IM4M を `apticket.n112ap.im4m` として流用。os.dmg は AEA 復号済み（`build/rootfs/cryptex_dec/`）。sidecar 4点と app.dmg は実物抽出済み（`data/cryptex/ipsw_18.7.12/`） | implemented（ドライラン検証済み） |
-| Xystem 作成：`/sbin/newfs_apfs -A -D -o role=r -v Xystem /dev/disk0s1` | 同じコマンド。フラグの意味は実施時に実機の newfs_apfs の help で確認（`-A`＝既存コンテナへ追加、`-D`、`-o role=r`＝System ロール、`-v Xystem`＝名前）。**新規 slice 番号は `ls /dev/disk1s*` で検出する（iPad 6 Wi-Fi では disk1s8 だったが、N112 の既存ボリューム数次第で変わる。決め打ち禁止）** | needs-device-verification |
+| Xystem 作成：`/sbin/newfs_apfs -A -D -o role=r -v Xystem /dev/disk0s1` | 同じコマンド。フラグの意味は実施時に実機の newfs_apfs の help で確認（`-A`＝既存コンテナへ追加、`-D`、`-o role=r`＝System ロール、`-v Xystem`＝名前）。**新規 slice 番号は `ls /dev/disk1s*` で検出する（iPad 6 Wi-Fi では disk1s8 だったが、N112 の既存ボリューム数次第で変わる。disk1s10 以上（2桁）になる可能性あり。決め打ち禁止）** | needs-device-verification |
 | rootfs 投入：root.dmg を /mnt8 にアップロード → アンマウント → `apfs_invert -d /dev/disk0s1 -s <slice番号> -n root.dmg` | 同じ。root.dmg は復号済み（`build/rootfs/rootfs_dec/094-32804-046.dmg`、6,845,104,128 バイト）。apfs_invert は SSHRD ramdisk 内の `/System/Library/Filesystems/apfs.fs/apfs_invert` を使用（15 世代 ramdisk での実在は実施時に確認） | needs-device-verification |
 | 自機ファイルコピー：`find /mnt1 -iregex '.*j7[1-2]b.*'` を 18 側へコピー | パターンを `.*n112.*` に読み替え、15 rootfs（`/mnt1` に read-only マウント）から Xystem（`/mnt8`）へ。no-clobber（`-n`）で上書きしない。15 世代ファイルで 18 の穴が埋まるかは個別確認（BLOCKERS §4 と整合） | analysed |
 | EventTimingProfiles の symlink：J171→J71b、J172→J72b | 18 rootfs 内の J171 プロファイルへ `N112.*.plist` として symlink を張る設計。対象プロファイル（Default / Touch / Pencil）のうち何が必要かは APFS 抽出結果（分野1）で確定する。iPod に Pencil は無い点に注意 | needs-device-verification（抽出待ち） |
 | ダウングレード部品：Wallpaper / Audio Plug-Ins / BlueTool を 17 版に差し戻し | 15 版に差し戻し。Wallpaper は安全（見た目のみ）。Audio Plug-Ins は要検証。**BlueTool は危険**：15 版が 18 の Bluetooth スタックで動く保証なし。方針は「18 版を .bak に退避してから 15 版を置き、BT が壊れたら戻す」。実施時の確認項目とする | analysed |
 | dyld パッチ：`sed 's|cryptex1/current|cryptex1/currend|'` ＋ `ldid -Icom.apple.dyld -S` | 同じ。文字列の実在確認は APFS 抽出待ち（分野1） | needs-device-verification（抽出待ち） |
 | jetsam：—（iPad 6 では不要） | **N112 用 jetsam plist の新規作成が必須**（J171/J172 の2点のみ在存と実証済み）。J171 版を土台に 2GB 前提へ調整。APFS 抽出後に作成 | analysed（抽出待ち） |
-| Preboot 配置：kernelcachd / devicetred.img4 / EVA.img4 を hash フォルダへ | 同じパス。kernelcachd＝iPad 7 kernelcache.release.ipad7c を自機 IM4M で包むだけ。devicetred.img4＝N112-18 DT ドラフト（`build/devicetree/DeviceTree.n112-ios18-draft.bin`）を IM4M で包む。EVA.img4＝iPad 7 IPSW の `Firmware/ave/AppleAVE2FW_H9.im4p` を IM4M で包む（T8010 共通のため同一ファイルの見込み。要実物確認） | statically verified（DT まで） |
+| Preboot 配置：kernelcachd / devicetred.img4 / EVA.img4 を hash フォルダへ | 同じ。宛先サブディレクトリは runbook B-6 参照：kernelcachd は `<hash>/System/Library/Caches/com.apple.kernelcaches/`、devicetred.img4 は `<hash>/usr/standalone/firmware/`、EVA.img4 は `<hash>/usr/standalone/firmware/FUD/`（hash フォルダ直下ではない）。作成コマンド：kernelcachd は `img4 -i kernelcache.release.ipad7c -M <IM4M> -o kernelcachd`、devicetred.img4 は `img4 -i devicetred -M <IM4M> -A -T dtre -o devicetred.img4`、EVA.img4 は `img4 -i AppleAVE2FW_H9.im4p -M <IM4M> -o EVA.img4`。LLB.img4 は `img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4`（Preboot には置かず irecovery で送る） | statically verified（DT まで） |
 | SEP ファーム：`sep-firmware.j171.RELEASE.im4p`（Wi-Fi） | 同じ。N112 は Wi-Fi のみのため j171。Cellular（j172）は不要 | analysed |
 | 17 を rootless で起動：`palera1n -l` → /var 調整 | **15 を rootless で起動：`palera1n -l`**。対象機は 2026-12-16 に rootless 脱獄済みのため、この状態は既に到達済み。/var 調整は §5 参照。F-1 解決により `-l` で確定（§3 参照） | analysed |
 | /var 調整：Xystem を `/cores/fs/fake` にマウント → `staged_system_apps` を /private/var へ移動 → `nvram p1-fakefs-rootdev=disk1s8` → `snaputil -c orig-fs /cores/fs/fake` | 同じ（slice 番号は検出値を使う）。`/var` は Data ボリューム共有のため、18 System 側の staged_system_apps を共有 /var へ移す。`orig-fs` スナップショット名は契約上 load-bearing（§1） | needs-device-verification |
 | 17 を殺す：Preboot 内の kernelcache を `kernelcache.bak` に改名 | 15 の kernelcache を同パスで改名（`/private/preboot/<hash>/System/Library/Caches/com.apple.kernelcaches/kernelcache`）。**可逆**（SSHRD から戻せる）。以後はテザード起動のみになる | analysed |
-| 18 起動（毎回・テザード）：`palera1n -D` → openra1n＋Turdus Pongo → `irecovery -f LLB.img4` → `palera1n -fp -k <Turdus Pongo>` → pongoterm 経由で sep_racer / sep_flag 0x12 / sep pwn / KPF / ramdisk / overlay / bootx | 同じ。`palera1n -fp` の `-f`＝fakefs、`-p`＝Pongo シェル保持（実施時に `palera1n --help` で確認）。sep_flag 0x12 は別途調査中（分野5）。KPF は iPod9,1 パッチ適用済みビルドを使用 | analysed（部品は準備中） |
+| 18 起動（毎回・テザード）：`palera1n -D` → openra1n＋Turdus Pongo → `irecovery -f LLB.img4` → `palera1n -fp -k <Turdus Pongo>` → pongoterm 経由で sep_racer / sep_flag 0x12 / sep pwn / KPF / ramdisk / overlay / bootx | 同じ。`palera1n -fp` の `-f`＝fakefs、`-p`＝Pongo シェル保持（実施時に `palera1n --help` で確認）。sep_flag 0x12 は別途調査中（分野5）。KPF は iPod9,1 パッチ適用済みビルドを使用 | analysed（Pongo.bin・ramdisk/binpack はビルド済み。sep_racer が未入手） |
 
 ## 3. 分岐点 F-1（解決済み、2026-12-18）：ベース 15 を rootfull 化する必要はあるか
 
@@ -119,13 +119,16 @@ F-1 の結論は「ベースの rootfull 化は不要」だったため、本節
 |---|---|---|
 | 既存 15 System（封印、残す） | 約 5GB | 触らない |
 | 既存 Data（/var、ユーザデータ） | 可変 | 触らない。バックアップ対象 |
-| rootfull fakefs コピー（§4 を行う場合） | 約 5GB | 15 rootfs の複製。部分 fakefs（`-B`）なら小さい |
+| rootfull fakefs コピー（§4 を行う場合） | —（不要） | F-1 解決（2026-12-18）により不要になったため容量予算から除く（2026-12-20 訂正）。§4 は参考として残置 |
 | Xystem（18 rootfs） | 約 7GB | 復号済み root.dmg 6.8GB＋成長分 |
 | Preboot 追加分（os.dmg 3.9GB＋app.dmg 等） | 約 4GB | Cryptex 器 |
 | 作業用余裕（root.dmg 転送・スナップショット等） | 約 2GB | |
-| **新規に必要な空き容量の合計** | **約 16〜18GB** | |
+| **新規に必要な空き容量の合計** | **約 13〜15GB** | |
 
 **ゲート：作業開始前にコンテナ空き容量 20GB 以上を推奨（最低 15GB）。**
+（2026-12-20 訂正：旧合計 約16〜18GB には不要になった rootfull コピーの約 5GB が
+含まれていた。除去して再計算した。G-6 の 20GB／15GB は再計算後の合計に対する
+余裕として維持する。）
 足りない場合は写真・アプリ等の退避で空ける。APFS ボリュームはコンテナの空きを
 共有するため、ボリューム単位のサイズ指定は不要（newfs_apfs にサイズ指定なし）。
 
@@ -134,7 +137,7 @@ F-1 の結論は「ベースの rootfull 化は不要」だったため、本節
 ```
 ls /dev/disk1s*                          # 既存 slice 一覧を記録する
 /sbin/newfs_apfs -A -D -o role=r -v Xystem /dev/disk0s1
-ls /dev/disk1s*                          # 新規 slice 番号を検出する（例：disk1s8）
+ls /dev/disk1s*                          # 新規 slice 番号を検出する（iPad 6 では disk1s8 だったが、N112 では disk1s10 以上の可能性あり。検出値をそのまま使う）
 mount_apfs /dev/disk1s<新規番号> /mnt8   # 番号は検出値を使う。決め打ち禁止
 ```
 
@@ -145,7 +148,7 @@ mount_apfs /dev/disk1s<新規番号> /mnt8   # 番号は検出値を使う。決
 umount /mnt8
 umount /mnt6
 /System/Library/Filesystems/apfs.fs/apfs_invert -d /dev/disk0s1 -s <新規 slice 番号> -n root.dmg
-mount_apfs /dev/disk1s5 /mnt6
+mount_apfs /dev/disk1s<Preboot slice> /mnt6   # Preboot slice は検出値（iPad 6 では disk1s5）。`active` ファイルを含む slice で特定する。決め打ちしない
 mount_apfs /dev/disk1s<新規番号> /mnt8
 ```
 
@@ -153,15 +156,17 @@ mount_apfs /dev/disk1s<新規番号> /mnt8
 
 1. Cryptex 配置（Preboot 側）：`/mnt6/cryptex1/currend/os.dmg` と `app.dmg` を転送
    （cryptex-design.md §4.1 のレイアウト）。
-2. 15 rootfs を read-only でマウント：`mount_apfs -o ro /dev/disk1s1 /mnt1`
-   （disk1s1 は 15 System の slice。実機で確認）。
+2. 15 rootfs を read-only でマウント：`mount_apfs -o ro /dev/disk1s<System slice> /mnt1`
+   （System slice は検出値。APFS ロール System・`/System/Library` を含むことで特定する。
+   iPad 6 では disk1s1 だったが決め打ちしない）。
 3. N112 ファイルコピー：`find /mnt1 -iregex '.*n112.*' -type f` を相対パス維持で
    `/mnt8` へ no-clobber コピー。
 4. EventTimingProfiles の symlink（§2 参照、抽出結果で確定）。
 5. ダウングレード部品：Wallpaper / Audio Plug-Ins / BlueTool（18 版を .bak 退避してから
    15 版を置く。BlueTool は要検証）。
-6. dyld パッチ：`sed -i -e 's|cryptex1/current|cryptex1/currend|' /mnt8/usr/lib/dyld`
+6. dyld パッチ：`sed -i '' -e 's|cryptex1/current|cryptex1/currend|' /mnt8/usr/lib/dyld`
    → `ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld`。
+   （ramdisk の sed は BSD 系のため `-i` には空の引数 `''` が必須。GNU 式の `sed -i -e` は失敗する）
 7. N112 用 jetsam plist を配置（作成は VM 側で事前に行う。分野1 の抽出結果が前提）。
 
 ### 5.5 /var 調整と fakefs 契約の成立（ベース 15 を起動して行う）
@@ -223,7 +228,7 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 | G-4 | バックアップ完了（暗号化 Finder バックアップ＋写真・ファイル退避） | 実施時に行い、バックアップの存在を確認する | 未実施 |
 | G-5 | onboard blob の事前ダンプ完了 | SSHRD で disk2 を取得しホストに保管 | 未実施 |
 | G-6 | コンテナ空き容量 20GB 以上（最低 15GB） | 実機で `df` / APFS コンテナ空きを確認 | 未実施 |
-| G-7 | VM 側の部品完成：KPF ビルド、openra1n ビルド、iBootPatch2 ビルド、ramdisk/binpack、DT ドラフト最終化、jetsam plist 作成、sep_flag 調査 | 各分野の報告で確認 | 進行中 |
+| G-7 | VM 側の部品完成：KPF ビルド、openra1n ビルド、iBootPatch2 ビルド、ramdisk/binpack、DT ドラフト最終化、jetsam plist 作成、sep_flag 調査 | 各分野の報告で確認 | **ビルド完了（2026-12-19、Pongo.bin・ramdisk/binpack を含む。残るのは実機検証のみ）** |
 | G-8 | APFS 抽出完了（jetsam 土台、dyld 文字列、MobileGestalt 定義、EventTimingProfiles 一覧） | 分野1 の報告で確認 | 進行中 |
 
 ## 8. リスク一覧
@@ -267,7 +272,7 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 - [ ] SSHRD `./sshrd.sh 15.8` の引数形式
 - [ ] newfs_apfs フラグの 15 世代 ramdisk での挙動
 - [ ] apfs_invert の 15 世代 SSHRD ramdisk での実在と挙動
-- [ ] N112 のコンテナ内 slice 構成（disk1s1＝System、disk1s5＝Preboot の確認）
+- [ ] N112 のコンテナ内 slice 構成（System／Preboot slice の検出値の確認。iPad 6 では disk1s1／disk1s5）
 - [ ] snaputil の 15 世代での挙動（`orig-fs` 命名の受理）
 - [ ] `palera1n -fp` のフラグ意味（`palera1n --help` で確認）
 - [ ] EventTimingProfiles の N112 向け symlink セット（抽出待ち）

@@ -22,7 +22,7 @@ iOS 18.7.12 を iPhone 7 / 7 Plus（A10、T8010）に載せるポート。iPad 7
 
 ### (a) kernelcache 構築
 
-- `run.tool` はビルド済みの `artifacts/kernelcache.im4p`（Intel モデム用）と `artifacts/kernelcache_qc.im4p`（Qualcomm モデム用）を使うだけ。**`kc_tool` のソース・バイナリはリポジトリ内に無い。**構築法はこのリポジトリからは再現できない。
+- `run.tool` はビルド済みの `artifacts/kernelcache.im4p`（Intel モデム用）と `artifacts/kernelcache_qc.im4p`（Qualcomm モデム用）を使うだけ。**`kc_tool` のソース・バイナリはリポジトリ内に無い。**構築法はこのリポジトリからは再現できない。詳細は `docs/kc-tool-investigation.md`（2026-12-20 調査）。
 - 中身（ヘッダーより）: iPad 7 18.7.12 の kernelcache＋iPhone 7 の 17 ポート最終カーネルの全 kext。display、PMU、チャージャー SN2400＋C26、ホームボタン、Touch ID（iPad 7 17.7 スタック）、haptics、audio、Prox、IOBorealisOwl。LZSS im4p。
 - **注意（2026-12-20 検証で判明）：15.8.8 の kext を Darwin 24（18.7.12）カーネルにそのまま載せる前提の組み立て案は危険。** iPhone 7 ポートは 15→16→17 と追従させた「17 ポートの kext」を 18 に移植している（`run.tool` L11–14）。N112 用 kext セットを決める際は 15.8.8 kext の流用ではなく、17 ポート等を含めた現実的な供給源を再検討すること。
 - 2 ビルドはモデムで使い分ける（Intel＝18 自身の ICE スタック、Qualcomm＝iPad Pro 2 17.7.11 の MAV ベースバンドスタック）。旧カーネルは `KC_FILE=` で差し替え可。`KC_ONLY=1` で kernelcachd だけの更新も可。
@@ -165,8 +165,8 @@ iOS 18.7.12 を iPhone 7 / 7 Plus（A10、T8010）に載せるポート。iPad 7
 
 （2026-12-20 検証で入れ替え。kernelcache 展開と表示ドライバ確認を最優先にし、kc_tool 特定は並列とする。）
 
-1. **iPad 7 18.7.12 IPSW から kernelcache を展開し、表示ドライバ 4 件（mipi-dsim-1、lcd,pinot、display-pmu chestnut、backlight lm3534）の有無を確認する。** `docs/display-investigation.md` の決着点。低コストで表示の可否に白黒がつく。同時に `refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p` との kext 差分も調べ、`kc_tool` がどう注入したかの手がかりを得る。
-2. **kernelcache 構築法の特定（1 と並列可）。** `kc_tool` の所在を特定する（同作者の別リポジトリ、iPad Pro 2 ポート、asdfugil のツール類を当たる）。無ければ、**15.8.8 kext の流用は危険なため**、iOS 17 ポート等を含めた現実的な供給源を再検討する。
+1. **iPad 7 18.7.12 IPSW から kernelcache を展開し、表示ドライバ 4 件（mipi-dsim-1、lcd,pinot、display-pmu chestnut、backlight lm3534）の有無を確認する。** `docs/display-investigation.md` の決着点。低コストで表示の可否に白黒がつく。**（2026-12-20 完了：`docs/display-investigation.md` §4。mipi-dsim-1 有り、lcd,pinot 無し、display-pmu chestnut 無し、backlight lm3534 有り。kernelcache は FAT＋MH_EXECUTE＋`__PRELINK_*` 形式。）** 同時に `refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p` との kext 差分も調べ、`kc_tool` がどう注入したかの手がかりを得る。**（kext 差分は未実施。親が後で実施。）**
+2. **kernelcache 構築法の特定（1 と並列可）。** `kc_tool` の所在を特定する（同作者の別リポジトリ、iPad Pro 2 ポート、asdfugil のツール類を当たる）。**（2026-12-20 完了：`docs/kc-tool-investigation.md`。`kc_tool` は作者の非公開ツールと判明。次は作者への問い合わせ、または `tools/iphonese-ios16/patchsrc/kextport.c` を出発点とする自前構築。）** 無ければ、**15.8.8 kext の流用は危険なため**、iOS 17 ポート等を含めた現実的な供給源を再検討する。
 3. **ブート必須部品のブロッカー解消。** `sep_racer` v1.0.4 の別経路入手（sep.lol は VM から到達不可）、G-7（Pongo.bin／jbinit ramdisk.dmg／binpack.dmg）の承認・準備、Stage C のパッチ済み自前 KPF の確認（**`run.tool` の prebuilt `checkra1n-kpf-pongo` は `iPod9,1` 未対応**）。
 4. **N112 15.8.8 IPSW の取得と 15-files の抽出（前倒し）。** カメラ・オーディオ・Wi-Fi（BCM4345）・thermal・AOP・multitouch・ProgressUI。センサーID・ChemID・UPO 値の読み取りを含む。**thermalmonitord の N112AP ハッシュ再計算もここで前倒しする。**
 5. **dt_add17／dt_add18 の N112 移植と方式統一。** ベースは N112 15 DT。Stage B v2 ドラフトと突き合わせ、PROPS 類の追加と serial-device の N112 uart0 への向け直しを行う。chrome-identifier／framebuffer-identifier は入れない。**方式統一の未解決事項：** `cryptex1/current`（iPhone 7 手法）vs `cryptex1/currend`＋`dyld` パッチ＋`orig-fs`（既存 runbook）、kernelcache の `rm -f` 削除 vs `.bak` 改名、e-apfs の扱い（DT 設計と RD17 判断はセットで決めること）。**`run.tool` のスライス番号決め打ち（Preboot=disk0s1s6、FactoryData=disk0s1s5）は N112 での実機確認が必要**（既存設計の「決め打ち禁止」原則と矛盾する）。`run.tool`（macOS 専用：hdiutil／PlistBuddy／codesign／lsbom／e2a）を Linux VM に移植する際の代替ツール（ldid 等）の見積もりもここで行う。

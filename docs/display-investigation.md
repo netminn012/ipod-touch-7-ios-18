@@ -2,9 +2,10 @@
 
 調査日: 2026-12-20。範囲: VM 内の静的解析のみ。実機検証なし。
 結論の要約: **DT 側に表示の障害はない（N112 の表示ノードはそのまま残せる）が、
-表示が映るかは ipad7c カーネルキャッシュに MIPI DSI・pinot パネル・
-display-pmu・lm3534 のドライバが含まれるかにかかっており、プロジェクト内の
-ファイルでは確認できない。これが Stage B・表示まわりの最大の未知数。**
+ipad7c カーネルキャッシュの確認が 2026-12-20 に完了し、4 ドライバ中 2 件が
+欠落している。MIPI DSI ホストと lm3534 バックライトは有るが、pinot パネルと
+chestnut 表示 PMU は無い。したがって N112 パネルが映る見込みは低い。
+ヘッドレス起動（SSH）は別経路のため影響を受けない見込み。**（§4 参照）
 
 ## 1. N112 (iOS 15) のディスプレイ関連ノード一覧と 18 DT への移植可否
 
@@ -45,14 +46,14 @@ display-pmu・lm3534 のドライバが含まれるかにかかっており、�
 
 ### カーネルドライバの有無が本当の関門
 表示が映るかは、実質次の 4 ドライバが `kernelcache.release.ipad7c` に含まれるかに帰着する。
-いずれもプロジェクト内のファイルでは確認できない（kernelcache が無い）。
+**2026-12-20 に確認が完了した（§4）。結果は 2 件有り・2 件無し。**
 
-| ドライバ（DT compatible） | 必要性 | 確認方法 |
+| ドライバ（DT compatible） | 必要性 | 確認結果（2026-12-20） |
 |---|---|---|
-| MIPI DSI ホスト `mipi-dsim-1,synopsys` | 必須。無ければリンク自体が上がらない | kernelcache 内の kext 一覧／文字列検索 |
-| パネル `lcd,pinot` | 必須。無ければタイミング・初期化シーケンスが出ない | 同上（"pinot" 文字列） |
-| 表示 PMU `display-pmu,chestnut` | 必須の可能性大。無ければパネル電源レールが上がらない | 同上（"chestnut" 文字列） |
-| バックライト `backlight,lm3534` | 必須（映っても真っ暗なら意味がない） | 同上（"lm3534" 文字列） |
+| MIPI DSI ホスト `mipi-dsim-1,synopsys` | 必須。無ければリンク自体が上がらない | **有り**。`AppleSynopsysMIPIDSI` kext、IONameMatch `mipi-dsim-1,synopsys`（§4） |
+| パネル `lcd,pinot` | 必須。無ければタイミング・初期化シーケンスが出ない | **無し**。`pinot` は展開済み kernelcache 全 48MB 中 0 件（§4） |
+| 表示 PMU `display-pmu,chestnut` | 必須の可能性大。無ければパネル電源レールが上がらない | **無し**。`chestnut` / `display-pmu` は全 48MB 中 0 件（§4） |
+| バックライト `backlight,lm3534` | 必須（映っても真っ暗なら意味がない） | **有り**。`AppleLMBacklight` kext、IONameMatch 配列に `backlight,lm3534`（§4） |
 
 - iPad 6 の前例はこの問いを解決しない。J71b の diff は表示を触っておらず、
   J71b の表示インタフェース（mipi-dsim か displayport か）は同リポジトリ内に
@@ -99,10 +100,9 @@ display-pmu・lm3534 のドライバが含まれるかにかかっており、�
 
 ### 決着をつける静的チェック（優先順位順）
 1. **最優先：`kernelcache.release.ipad7c` の展開とドライバ確認。**
-   iPad 7 の 18.7.12 IPSW から kernelcache を取り出し、kext 一覧に
-   MIPI DSI・pinot・chestnut・lm3534 が含まれるか確認する。
-   これ 1 つで表示の生死の大半が決まる。プロジェクト内に kernelcache は無いため
-   IPSW の取得が前提。
+   **完了（2026-12-20、§4）。結果は 2 件有り・2 件無し。**
+   pinot と chestnut の欠落により、表示が映る見込みは低いと判断する。
+   残る作業はこの欠落への対処（15.8.8 からの流用可否など、§4 末尾参照）。
 2. J71b DT の表示インタフェース確認（iPad 6 の 17 IPSW から DeviceTree 展開）。
    mipi-dsim なら MIPI DSI が 18 カーネルにある傍証になる。
 3. ~~DCP ファームウェアのパネルテーブル確認（IPSW Firmware 展開）。~~
@@ -127,3 +127,94 @@ display-pmu・lm3534 のドライバが含まれるかにかかっており、�
   `framebuffer-identifier=0`、`chrome-identifier` 等。
   iPad 6 の diff は `has-virtualization=1`・`exclaves-enabled=0`・
   `has-exclaves=0` を追加していた。N112-18 DT への追加要否は v2 残課題。
+
+## 4. kernelcache 確認結果（2026-12-20、決着）
+
+### 取得方法（IPSW 全量は落としていない）
+- 対象: iPad 7 (iPad7,11 / J171AP) iPadOS 18.7.12 (22H390)。
+  IPSW URL は `docs/stageA-rootfs-report.md` §2 と同一
+  （`updates.cdn-apple.com`、全量 7,891,278,721 バイト）。
+- `scripts/ipsw_partial.py` の HTTP Range 部分取得で `kernelcache.release.ipad7c`
+  のみ抜いた。Central Directory エントリ: method=8 (deflate)、
+  csize=17,194,515、usize=17,218,386、lhofs=7874078781。
+  転送量は末尾 1MB（EOCD/CD 検索用）＋ kernelcache 約 17MB のみ。
+  ログ: `logs/kernelcache_fetch.log`。
+- 展開先は `build/kernelcache/`。`.gitignore` の `build/*` により除外済みで
+  あることを `git check-ignore` で確認した。Apple ファームウェアのため
+  リポジトリにはコミットしない。`logs/*` により確認用ログも除外対象。
+- 鍵・ECID・認証情報は使っていないし保存もしていない。
+  IM4P に KBAG は無く、暗号化されていない（下記）。
+
+### 展開結果
+- IM4P、type `krnl`、version `KernelCacheBuilder_release-2931.140.3`、
+  圧縮 LZFSE、非暗号化（KBAG 無し）。`ipsw img4 im4p extract` で展開。
+- 展開後 48,562,204 バイト、Mach-O arm64（単一アーキテクチャ）。
+  ログ: `logs/kernelcache_extract.log`。
+- SHA-256: IM4P
+  `1cb8e42594018d6e1af3e228506890c0973b9013e6266129f46d1d98bb2de22f`、
+  展開後
+  `d55b653df0cea1858e565abef805174f77a0b44010b14d874fc853335cb5bf3e`。
+- kext 数 228（`ipsw kernel kexts`）。一覧: `logs/kernelcache_kexts.log`。
+
+### ドライバ 4 件の有無（1 件ずつ）
+判定は prelink Info.plist の `IONameMatch`（カーネル自身のマッチング表）と
+展開済み kernelcache 全体の文字列検索の両方で行った。
+根拠の抜粋: `logs/kernelcache_display_evidence.txt`。
+
+1. **MIPI DSI ホスト `mipi-dsim-1,synopsys` — 有り。**
+   `com.apple.driver.AppleSynopsysMIPIDSI` kext が存在し、その
+   `IONameMatch` は `mipi-dsim-1,synopsys`（N112 DT の compatible と完全一致）。
+   ファイルオフセット 0x2b957ae。
+2. **パネル `lcd,pinot` — 無し。**
+   `pinot`（大文字小文字を問わず）は展開済み kernelcache 全 48MB 中 **0 件**。
+   `ApplePinot` に類する kext は無い。`lcd,` を含む文字列は `lcd,edp` のみ
+   （`AppleDPDisplay`、iPad 側 eDP パネル用）。
+   `panel` 関連の文字列は汎用的なもののみ（`panel-gamma`、
+   `raw-panel-serial-number`、`setup_panel_table`、`enableLinearToPanel` 等）で、
+   pinot 専用のテーブル・ドライバは見当たらない。
+3. **表示 PMU `display-pmu,chestnut` — 無し。**
+   `chestnut` は全 48MB 中 **0 件**、`display-pmu` も **0 件**。
+   `AppleChestnut` / `AppleDisplayPMU` に類する kext は無い。
+   `AppleARMPMU` は存在するが主 PMU であり、display-pmu とは別物。
+4. **バックライト `backlight,lm3534` — 有り。**
+   `com.apple.driver.AppleLMBacklight` kext が存在し、その `IONameMatch` 配列は
+   `backlight,lm3534` / `backlight,lm3539` / `backlight,lp8559` /
+   `backlight,lm36923` を含む。
+
+### 関連する有無（参考）
+- `AppleMobileDispH9P`（`disp0,t8010` / `disp1,t8010` にマッチ）は有り。
+  表示 DMA 経路のドライバ自体は揃っている。
+- `IODisplayPortFamily` / `AppleDPDisplay`（iPad の eDP 用）も有り。
+  N112 の MIPI 経路とは無関係。
+- `AppleDCP` は 0 件で、T8010 に独立した DCP が無いこと（§2）と整合する。
+
+### 結論と残る不確実性
+- **表示は映らない見込みが高い。** MIPI ホストとバックライトは揃っているが、
+  パネルの初期化・タイミングを出す pinot ドライバと、パネル電源レールを上げる
+  chestnut ドライバが両方無い。「リンクも電源も無い」のではなく
+  「ホストとバックライトはあるがパネルだけが駆動できない」状態。
+- したがって §3 の帰結 1（真っ黒・ヘッドレスのみ）が現実的な見通しになる。
+  デバイス自体の起動と SSH は表示ドライバに依存しない別経路のため、
+  第1段の達成基準（アクティベーション画面表示または SSH 到達）のうち
+  SSH 到達はこの欠落の影響を受けない見込み。
+- 残る不確実性：文字列検索だけでは、数値パネル ID をキーにした pinot 用
+  テーブルが `AppleMobileDispH9P` 内にバイナリで埋め込まれている可能性を
+  完全には排除できない。ただし専用ドライバ（compatible 文字列を持つ kext）が
+  存在しないことは確実で、タイミング・初期化シーケンスがどこから来るのかの
+  説明がつかないため、見通しは変えない。
+- 次の検討（未着手）：N112 の iOS 15.8.8 kernelcache から pinot / chestnut
+  ドライバを 18.7.12 の kernelcache へ流用できるか。`kc_tool` の特定とセット
+  で検討すること。15.8.8 IPSW の取得が先行条件（`docs/NEXT_STEPS.md` 参照）。
+  代替案として、15 カーネル側の該当 kext を 18 に載せる案は Darwin 24 との
+  互換性が未知数で危険とされている（同書）。
+
+### 訂正履歴
+- 2026-12-20: §2 の「プロジェクト内のファイルでは確認できない（kernelcache
+  が無い）」は本節の確認により解消。§3 の「決着をつける静的チェック」項目 1
+  は完了に更新。要約も「2 件有り・2 件無し」に更新。
+- 2026-12-20（レビュー未実施の記録）: 本節および dt_tool 再現の Antigravity
+  レビューを試みたが実施できていない。1 回目は実行中にランタイム再起動で
+  中断し出力が残らず、2 回目は `agy` が quota 429（Individual quota reached、
+  Resets in 167h8m32s）で拒否された。429 は再試行停止のため再実行していない。
+  したがって §4 の結論は Antigravity 未レビューである。ログ:
+  `logs/agy-review-kernelcache-dt.log`。

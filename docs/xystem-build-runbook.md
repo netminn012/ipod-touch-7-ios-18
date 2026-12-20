@@ -27,8 +27,8 @@
 | DeviceTree ドラフト（137,032 B） | implemented / statically verified | `build/devicetree/DeviceTree.n112-ios18-draft.bin` |
 | 復号済み LLB（530,624 B、iBoot-7459.140.15） | statically verified | `build/llb/LLB.n112.dec.bin`。パッチ適用・署名は未実施（IM4M が前提） |
 | 抽出済み dyld（968KB、cryptex1/current 文字列あり） | statically verified | `build/rootfs/extracted/dyld/dyld`。書き換えは実機側で行う（§4 手順6。VM には ldid が無いため VM 内での再署名は不可） |
-| Pongo.bin（Turdus） | **missing（ブロック中）** | turdus-m3rula/PongoOS `dev/sephaxx` の clone+ビルドが必要。実行リスク検査で保留中のためユーザー承認待ち（`docs/pongo-evaluation-report.md`）。checkra1n 版 PongoOS は sep コマンドを持たず代替にならない |
-| jbinit ramdisk.dmg / binpack.dmg | **missing（ブロック中）** | `tools/jbinit-src` から `gmake -j10 DEV_BUILD=1` でビルド。実行リスク検査で保留中のためユーザー承認待ち。加えて前提条件の欠落多数（サブモジュール4件が空、palera1nLoader.ipa・binpack.tar 不在、Apple SDK 不在、ld64・cctools-vtool/strip/ar・ldid・fakeroot・mkfs.hfsplus 不在）（`docs/jbinit-build-report.md`） |
+| Pongo.bin（Turdus） | **built（実機未検証）** | `build/tools/pongo/Pongo.bin`（237,792 B、SHA-256 `25e89a9d…952fe`）。2026-12-19 に turdus-m3rula/PongoOS `dev/sephaxx` からソースビルド完了（ユーザー承認 2026-12-19 00:56 JST により実行リスク検査の保留を解除。`docs/pongo-evaluation-report.md` §6）。checkra1n 版 PongoOS は sep コマンドを持たず代替にならない |
+| jbinit ramdisk.dmg / binpack.dmg | **built（実機未検証）** | `build/tools/jbinit/ramdisk.dmg`（2,097,152 B、SHA-256 `63334320…5bc18`）・`build/tools/jbinit/binpack.dmg`（3,394,876 B、SHA-256 `b9679b9f…2bed`）。2026-12-19 に `tools/jbinit-src` から `gmake -j10 DEV_BUILD=1` でソースビルド完了（`docs/jbinit-build-report.md` §8）。前提条件の欠落は同報告の手順で全て解決済み |
 | sep_racer（v1.0.4 バイナリ） | **missing** | sep.lol は VM から到達不可。ユーザーの PC 等の別ネットワーク経由で入手し `data/sep/sep_racer` に保管、SHA-256 を記録する |
 | apticket.n112ap.im4m（実物） | **placeholder** | SSHRD で onboard blob を dump し `img4 -i disk2.bin -m IM4M` で抽出する。実機工程 G-5 が前提 |
 | LLB.img4 / devicetred.img4 / kernelcachd / EVA.img4 | **missing** | いずれも実機由来の IM4M による署名が前提。LLB は iBoot64Patcher → iBootPatch2 の順でパッチする |
@@ -45,9 +45,12 @@
 | Xystem（18 rootfs） | 約 7GB（復号済み root.dmg 6.8GB＋成長分） |
 | Preboot 追加分（os.dmg 3.9GB＋app.dmg 等） | 約 4GB |
 | 作業用余裕（root.dmg 転送・スナップショット等） | 約 2GB |
-| **新規に必要な空き容量の合計** | **約 16〜18GB** |
+| **新規に必要な空き容量の合計** | **約 13〜15GB** |
 
 **ゲート G-6：作業開始前にコンテナ空き容量 20GB 以上を推奨（最低 15GB）。**
+（2026-12-20 訂正：旧合計 約16〜18GB には F-1 解決で不要になった rootfull
+コピーの約 5GB が含まれていた。除去して再計算した。G-6 の 20GB／15GB は
+再計算後の合計に対する余裕として維持する。）
 足りない場合は写真・アプリ等の退避で空ける。APFS ボリュームはコンテナの空きを
 共有するため、ボリューム単位のサイズ指定は不要。
 
@@ -65,8 +68,8 @@ bash scripts/stage_xystem.sh
 3. `build/staging/xystem/` を作り直す。
 4. Cryptex 器を生成する（`scripts/build_cryptex_container.py`、os.dmg は実物、
    apticket のみ明示的なダミー。`--allow-dummy` の警告は `BUILD_INFO.json` に記録）。
-5. 小さい部品（KPF / openra1n / iBootPatch2 / DT ドラフト / 復号済み LLB /
-   N112 jetsam plist / 抽出済み dyld / openra1n payloads）をコピーする。
+5. 小さい部品（KPF / openra1n / iBootPatch2 / Pongo.bin / jbinit ramdisk.dmg・binpack.dmg /
+   DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld / openra1n payloads）をコピーする。
 6. rootfs dmg（6.8GB）はコピーせず SHA-256 を計算して台帳に記録する。
 7. `build/staging/xystem/MANIFEST.json` を生成する
    （staged ファイルの size/sha256、参照ファイル、missing 一覧）。
@@ -86,6 +89,15 @@ bash scripts/stage_xystem.sh
 前提ゲート：G-2（15.8.8 署名の実施直前再確認）、G-4（バックアップ完了）、
 G-5（onboard blob ダンプ）、G-6（空き 20GB 以上推奨）。
 **slice 番号はすべて実機で `ls /dev/disk1s*` して検出する。決め打ち禁止。**
+以下で `<Preboot slice>` / `<System slice>` と書く箇所は、検出値で置き換えること。
+- Preboot slice の特定：候補 slice を仮マウントし、`active` ファイル（boot-manifest-hash
+  が書かれている）を含むものを Preboot とする。iPad 6 では disk1s5 だったが、N112 では
+  検出値を使う。
+- System slice（15 System）の特定：APFS ロールが System のもの。`/System/Library` を
+  含むことで確認する。iPad 6 では disk1s1 だったが、N112 では検出値を使う。
+- 新規 slice（Xystem）の番号は N112 の既存ボリューム数次第で決まり、**disk1s10 以上
+  （2桁）になる可能性がある**。iPad 6 Wi-Fi の disk1s8／セルラーの disk1s9 はあくまで
+  iPad 6 の値であり、N112 の期待値ではない。検出値を2桁のまま使うこと。
 以下は `docs/fakefs-xystem-design.md` §5.2〜§5.6 の N112 読み替え。
 
 ### B-1. SSHRD 起動と onboard blob ダンプ（G-5）
@@ -94,7 +106,8 @@ G-5（onboard blob ダンプ）、G-6（空き 20GB 以上推奨）。
 # DFU 投入後、ホスト (Linux) から SSHRD ramdisk を起動する
 ./sshrd.sh 15.8          # 引数の正確な形式は SSHRD_Script の README で実施時に確認
 ./sshrd.sh boot
-# SSH で ramdisk に接続後
+# SSH で ramdisk に接続後、まず tmpfs をマウントする（これが無いと /mnt5 が存在しない）
+mount_tmpfs /mnt5
 dd if=/dev/disk2 of=/mnt5/disk2.bin
 # ホストへ持ち帰り、IM4M を抽出して保管する
 img4 -i disk2.bin -m IM4M
@@ -103,7 +116,7 @@ img4 -i disk2.bin -m IM4M
 ### B-2. Preboot の確認
 
 ```sh
-mount_apfs /dev/disk1s5 /mnt6
+mount_apfs /dev/disk1s<Preboot slice> /mnt6
 cat /mnt6/active           # boot-manifest-hash を確認する
 ls /dev/disk1s*            # 既存 slice 一覧を記録する
 ```
@@ -112,14 +125,14 @@ ls /dev/disk1s*            # 既存 slice 一覧を記録する
 
 ```sh
 /sbin/newfs_apfs -A -D -o role=r -v Xystem /dev/disk0s1
-ls /dev/disk1s*            # 新規 slice 番号を検出する（例：disk1s8）
+ls /dev/disk1s*            # 新規 slice 番号を検出する（iPad 6 では disk1s8 だったが、N112 では disk1s10 以上の可能性あり。検出値をそのまま使う）
 mount_apfs /dev/disk1s<新規番号> /mnt8
 # ホストから復号済み root.dmg (build/rootfs/rootfs_dec/094-32804-046.dmg) を
 # /mnt8/root.dmg へ転送する
 umount /mnt8
 umount /mnt6
 /System/Library/Filesystems/apfs.fs/apfs_invert -d /dev/disk0s1 -s <新規 slice 番号> -n root.dmg
-mount_apfs /dev/disk1s5 /mnt6
+mount_apfs /dev/disk1s<Preboot slice> /mnt6
 mount_apfs /dev/disk1s<新規番号> /mnt8
 ```
 
@@ -140,7 +153,7 @@ mount_apfs /dev/disk1s<新規番号> /mnt8
 
 ```sh
 # 1. 15 rootfs を read-only でマウントする
-mount_apfs -o ro /dev/disk1s1 /mnt1   # disk1s1 は 15 System の slice。実機で確認
+mount_apfs -o ro /dev/disk1s<System slice> /mnt1   # §4 冒頭の方法で特定した 15 System の slice。iPad 6 では disk1s1 だったが決め打ちしない
 
 # 2. N112 ファイルコピー（15 rootfs → Xystem、no-clobber）
 find /mnt1 -iregex '.*n112.*' -type f   # 対象をまず一覧で確認する
@@ -156,7 +169,9 @@ find /mnt1 -iregex '.*n112.*' -type f   # 対象をまず一覧で確認する
 #    BT が壊れたら戻す。
 
 # 5. dyld パッチ（VM には ldid が無いため実機側で行う）
-sed -i -e 's|cryptex1/current|cryptex1/currend|' /mnt8/usr/lib/dyld
+#    注意：ramdisk の sed は BSD 系のため -i には空の引数 '' が必須。
+#    GNU 式の `sed -i -e ...` は「-i の引数に -e を取る」形で失敗する。
+sed -i '' -e 's|cryptex1/current|cryptex1/currend|' /mnt8/usr/lib/dyld
 ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld
 
 # 6. N112 用 jetsam plist を配置する
@@ -166,13 +181,20 @@ ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld
 
 ### B-6. Preboot 内のブート部品配置
 
-`/mnt6/<boot-manifest-hash>/` 直下（hash フォルダ内）に配置する：
+`/mnt6/<boot-manifest-hash>/` 以下の各サブディレクトリに配置する（hash フォルダ
+直下ではない。各ファイルの宛先サブディレクトリは iPad 6 README の指定どおり）。
+`<IM4M>` は B-1 で得た実機由来の IM4M。
 
-| ファイル | 調達元 |
-|---|---|
-| kernelcachd | iPad 7 kernelcache.release.ipad7c を自機 IM4M で包む |
-| devicetred.img4 | N112-18 DT ドラフト（ステージング内）を IM4M で包む |
-| EVA.img4 | iPad 7 IPSW の `Firmware/ave/AppleAVE2FW_H9.im4p` を IM4M で包む（T8010 共通の見込み。要実物確認） |
+| ファイル | 作成コマンド（ホスト側） | 宛先 |
+|---|---|---|
+| kernelcachd | `img4 -i kernelcache.release.ipad7c -M <IM4M> -o kernelcachd` | `/mnt6/<boot-manifest-hash>/System/Library/Caches/com.apple.kernelcaches/kernelcachd` |
+| devicetred.img4 | `img4 -i devicetred -M <IM4M> -A -T dtre -o devicetred.img4` | `/mnt6/<boot-manifest-hash>/usr/standalone/firmware/devicetred.img4` |
+| EVA.img4 | `img4 -i AppleAVE2FW_H9.im4p -M <IM4M> -o EVA.img4` | `/mnt6/<boot-manifest-hash>/usr/standalone/firmware/FUD/EVA.img4` |
+
+- `devicetred` は N112-18 DT ドラフト（ステージング内）を repack したもの。
+  `AppleAVE2FW_H9.im4p` は iPad 7 IPSW の `Firmware/ave/` から（T8010 共通の見込み。要実物確認）。
+- `-A -T dtre` は IMG4 の type を device tree（dtre）とすること。LLB 用の
+  `-A -T ibss`（§5 の LLB.img4 参照）と混同しないこと。
 
 LLB.img4 は別途用意する（§5 参照）。`kernelcache`（15 のもの）は
 B-7 まで触らない。
@@ -205,7 +227,8 @@ mv kernelcache kernelcache.bak
 ## 5. フェーズ C — 起動シーケンス（毎回・テザード）
 
 `docs/fakefs-xystem-design.md` §6 の N112 版。部品の準備状況は §1 の在庫表を参照。
-**Pongo.bin・ramdisk.dmg・binpack.dmg・sep_racer が揃うまでは実行できない。**
+**sep_racer が揃うまでは実行できない。**（Pongo.bin・ramdisk.dmg・binpack.dmg は
+2026-12-19 にビルド完了し、ステージングに含まれる。）
 
 ```sh
 palera1n -D
@@ -236,6 +259,10 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 # 復号済み LLB (build/llb/LLB.n112.dec.bin) にパッチを適用する
 # iBoot64Patcher → iBootPatch2 (修正パッチ適用済みビルド) の順。
 # 適用後、B-1 で得た実機由来の IM4M で署名して LLB.img4 とする。
+# -A -T ibss は IMG4 の type を iBSS（ibss）とすること（dtre とは別）。
+#   コマンド形は iPad 6 README の指定どおり。
+img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
+# LLB.img4 は Preboot には置かず、フェーズ C でホストから irecovery -f で送る。
 ```
 
 ## 6. ロールバック計画
@@ -254,14 +281,14 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 
 - [x] F-1：ベース rootfull 化の要否 — 解決済み（2026-12-18、rootfull 不要）
 - [x] VM 側ステージングの実施（`scripts/stage_xystem.sh`、2026-12-18）
-- [ ] Pongo.bin（Turdus）の入手 — ユーザー承認待ち（実行リスク検査）
-- [ ] jbinit ramdisk.dmg / binpack.dmg のビルド — ユーザー承認待ち（実行リスク検査＋前提条件の欠落）
+- [x] Pongo.bin（Turdus）のビルド — 完了（2026-12-19、`build/tools/pongo/Pongo.bin`）
+- [x] jbinit ramdisk.dmg / binpack.dmg のビルド — 完了（2026-12-19、`build/tools/jbinit/`）
 - [ ] sep_racer バイナリの入手（別ネットワーク経由）
 - [ ] sep-firmware.j171.RELEASE.im4p の抽出（VM 内で可）
 - [ ] SSHRD `./sshrd.sh 15.8` の引数形式
 - [ ] newfs_apfs フラグの 15 世代 ramdisk での挙動
 - [ ] apfs_invert の 15 世代 SSHRD ramdisk での実在と挙動
-- [ ] N112 のコンテナ内 slice 構成（disk1s1＝System、disk1s5＝Preboot の確認）
+- [ ] N112 のコンテナ内 slice 構成（System／Preboot slice の検出値の確認。iPad 6 では disk1s1／disk1s5）
 - [ ] snaputil の 15 世代での挙動（`orig-fs` 命名の受理）
 - [ ] `palera1n -fp` のフラグ意味（`palera1n --help` で確認）
 - [ ] EventTimingProfiles の N112 向け symlink セット

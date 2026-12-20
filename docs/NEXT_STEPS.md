@@ -51,23 +51,23 @@
    4 バイトのみ、移植 16 ノードのプロパティは donor と一致）。
    JSON（`data/DeviceTree.n112-ios18-draft.json`）と Xystem ステージングコピーも v2 に更新。
    検証ログ：`logs/dt_transplant_v2.log`、`logs/dt_draft_verify_v2.log`。
-   **注意：`dt_tool.py` 自体は本セッションでは実行していない**（実行リスク検査のため）。
-   v2 は独立実装の再生成・検証スクリプトで生成。再現確認コマンド：
-   `python3 scripts/dt_tool.py transplant data/dt_n112.fdt data/dt_j171.fdt build/devicetree/DeviceTree.n112-ios18-draft.bin`
-   → 期待 SHA-256 は上記の v2 ハッシュ。再現確認は次回セッションで実施すること。
+   **再現確認は 2026-12-20 に完了**：`python3 scripts/dt_tool.py transplant data/dt_n112.fdt data/dt_j171.fdt build/devicetree/DeviceTree.n112-ios18-draft.bin` を実行し、出力が v2 とバイト完全一致（SHA-256 `5cdc9d6c…`、137,032 B）であることを確認。`docs/devicetree-report.md` に記録済み。
 4. ディスプレイ調査（2026-12-20 追加、最優先）→ **完了。`docs/display-investigation.md`。**
    N112 の表示ノード（mipi-dsim/lcd,pinot、display-pmu,chestnut、lm3534、backlight）は
    そのまま残す方針。DT にパネルタイミングは無く、表示の生死は ipad7c カーネルキャッシュの
-   ドライバ有無（MIPI DSI・pinot・chestnut・lm3534）にかかるが、kernelcache が
-   プロジェクト内に無いため未確認。**DCP については 2026-12-20 に訂正：T8010 世代に独立した
-   DCP は存在しない。表示制御は AP 側ドライバ群。**（旧記載の「DCP ファームウェアは SoC 単位
-   と推定され基板依存は低い」は撤回。詳細は `docs/display-investigation.md` §2。）
-   1136×640 の UI 影響：映れば iPadOS レイアウトは崩れる（568×320pt は想定外）、
-   映らなければ真っ黒（SSH のみ）。決着には kernelcache の展開が最優先。
+   ドライバ有無（MIPI DSI・pinot・chestnut・lm3534）にかかる。**2026-12-20 に kernelcache を
+   展開して確認した結果、MIPI DSI ホストとバックライト lm3534 は有り、パネル pinot と
+   表示 PMU chestnut は無し。N112 パネルが映る見込みは低い。** ただし prebuilt kernelcache
+   との kext 差分で、kc_tool が ApplePinotLCD と AppleChestnutDisplayPMU を注入している
+   ことが分かったため、N112 でも同じ 2 件の注入が表示への道になる。**DCP については
+   2026-12-20 に訂正：T8010 世代に独立した DCP は存在しない。表示制御は AP 側ドライバ群。**
+   （旧記載の「DCP ファームウェアは SoC 単位と推定され基板依存は低い」は撤回。詳細は
+   `docs/display-investigation.md` §2。）1136×640 の UI 影響：映れば iPadOS レイアウトは
+   崩れる（568×320pt は想定外）、映らなければ真っ黒（SSH のみ）。
 
 ## Stage C: KPF の N112 対応
 
-1. palera1n/PongoOS (iOS15 ブランチ) の kpf/main.c L5110–5123 の model リストに iPod9,1 を追加するパッチを作成する (ローカルにソースを取得し、diff として保管。ビルド可否も確認)。
+1. palera1n/PongoOS (iOS15 ブランチ) の kpf/main.c L2641–2652 の model リストに iPod9,1 を追加するパッチを作成する (ローカルにソースを取得し、diff として保管。ビルド可否も確認)。
    → **完了（2026-12-18）**：パッチ適用済み、ビルド成功。成果物 `build/tools/kpf/checkra1n-kpf-pongo`（Mach-O arm64 kext bundle、実 ld64 リンク）。報告 `docs/toolchain-build-report.md`。
 2. ipad6_ipados18 分岐の他の前提 (Darwin 24 判定、boot_args 組み替え) が iPod9,1 でもそのまま妥当か精読する。
 
@@ -75,7 +75,8 @@
 
 1. iPod 15.8.8 IPSW から LLB を取り出し (Range 抽出で可)、iBoot64Patcher の iOS15 パターンが当たるか**ドライラン**で確認する。iBootPatch2 は find_avef バグ修正版を用意して同様に確認。
    → **iBootPatch2 は完了（2026-12-18）**：ビルド成功し、復号済み LLB のコピーで機能検証済み（3改名＋LOCAL_BOOT を確認、avef 修正の動作も確認）。成果物 `build/tools/ibootpatch2/iBootpatch2`。openra1n もビルド完了（`build/tools/openra1n/openra1n`、asdfugil/openra1n ipad6 ブランチ fc33c77）。報告 `docs/toolchain-build-report.md`。
-   → **iBoot64Patcher sigcheck も静的再現で完了（2026-12-20）**：`get_sigcheck_img4_patch` (iOS15) の Python 移植 (`scripts/iboot64_sigcheck_py.py`) により 7 命令パターンが 0x10500 にマッチ、overwrite は 0x10b64。`find_check_bootmode` の BL 追跡も Python 移植 (`scripts/find_check_bootmode_py.py`) により関数 0x15878 に特定。パッチャ本体の実行は未実施。報告 `docs/ibootpatcher-static-repro.md`。
+   → **iBoot64Patcher sigcheck も静的再現で完了（2026-12-20）**：`get_sigcheck_img4_patch` (iOS15) の Python 移植 (`scripts/iboot64_sigcheck_py.py`) により 7 命令パターンが 0x10500 にマッチ、overwrite は 0x10b64。`find_check_bootmode` の BL 追跡も Python 移植 (`scripts/find_check_bootmode_py.py`) により関数 0x15878 に特定。報告 `docs/ibootpatcher-static-repro.md`。
+   → **iBoot64Patcher のソースビルドと実適用も完了（2026-12-20）**：Cryptiiiic fork をソースからビルドし、復号済み LLB のコピーに適用。終了コード 0、パッチは 2 点・8 バイトのみ。sigcheck は静的再現と完全一致（0x10b64、`movz x0, #0`）、debug_enabled（0x1279c、`movz x0, #1`）も初確認。原本は無改変。check_bootmode の実適用（iBootPatch2）は未実施。報告 `docs/ibootpatcher-static-repro.md` §6。
 2. N112 DT の `/arm-io/sep` ノードが sep_setup() の前提 (reg / interrupts 4要素 / memory-map SEPFW) を満たすか、パース済み JSON で照合する。
 3. SSHRD の 15.8.8 対応はソース上で確認済みのため、実機なしでできる範囲 (スクリプトのドライラン、生成物の構造確認) まで。
 
@@ -95,10 +96,10 @@
 2. ゲート G-1：Activation Lock の認証情報をユーザーが把握しているか。対象機はジャンク購入で Activation Lock あり。把握していない場合、ワイプを伴う rootfull 切替は行わない（文鎮化リスク）。VM 側では確認不可のため、実施前にユーザーへ直接確認する。
    → **F-1 解決により G-1 はブロッカーではなくなった（ワイプが不要になったため）。** ただしワイプ・復元・消去そのものは今後も禁止（Activation Lock のため）。G-1 は制約条件として維持する。
 3. ゲート G-2：15.8.8 の署名状態。2026-12-18 時点では signed: True（唯一の署名バージョン）。実施直前に api.ipsw.me で再確認。
-4. Xystem ボリューム設計は `docs/fakefs-xystem-design.md` §5 にあり（容量予算：新規に約16〜18GB、ゲートは空き20GB以上推奨）。実機手順は同書 §5.2〜§5.6 と §6 の起動シーケンスを参照。
-5. Pongo.bin（Turdus）と jbinit ramdisk.dmg / binpack.dmg のビルド（ゲート G-7）は**ブロック中（2026-12-18）**：`tools/jbinit-src/` 等のツリーが実行リスク検査で保留となり、ビルドを試行できていない。ユーザー承認が必要。加えて jbinit は前提条件の欠落多数（サブモジュール4件が空、palera1nLoader.ipa・binpack.tar 不在、Apple SDK 不在、ld64・cctools-vtool/strip/ar・ldid・fakeroot・mkfs.hfsplus 不在）。Pongo.bin は turdus-m3rula/PongoOS `dev/sephaxx` の clone+ビルドが必要（checkra1n 版は sep コマンドを持たず代替にならない）。詳細は `docs/jbinit-build-report.md`、`docs/pongo-evaluation-report.md`。
-6. Xystem 構築手順書と VM 側ステージングは**完了（2026-12-18）**：`docs/xystem-build-runbook.md`（フェーズ A〜C、容量予算、ロールバック計画）と `scripts/stage_xystem.sh`（`build/staging/xystem/` に部品を集め MANIFEST.json を生成。Cryptex 器は実物 os.dmg + 実物 sidecar で生成済みだが apticket はダミーのため実機由来の実物への差し替え必須。rootfs dmg の SHA-256 は `8b8ec97e…04e163`）。`tools/PongoOS-Turdus-src/` は未使用のコピーとして削除済み。
-7. 残る実機前ゲート：G-2（15.8.8 署名の実施直前再確認）、G-4（バックアップ）、G-5（onboard blob ダンプ）、G-6（空き 20GB 以上）。G-7 は上記ブロックにより未完了、G-8 は APFS 抽出完了（trustcache / root_hash の台帳化まで完了）。
+4. Xystem ボリューム設計は `docs/fakefs-xystem-design.md` §5 にあり（容量予算：新規に約13〜15GB、ゲートは空き20GB以上推奨）。実機手順は同書 §5.2〜§5.6 と §6 の起動シーケンスを参照。
+5. Pongo.bin（Turdus）と jbinit ramdisk.dmg / binpack.dmg のビルド（ゲート G-7）は**完了（2026-12-19）**：ユーザー承認 2026-12-19 00:56 JST「サブスレッドでおk」により実行リスク検査の保留を解除し、ソースビルドに成功。Pongo.bin は `build/tools/pongo/Pongo.bin`（237,792 B、SHA-256 `25e89a9d…952fe`、turdus-m3rula/PongoOS `dev/sephaxx`）。jbinit は `build/tools/jbinit/ramdisk.dmg`（2,097,152 B、SHA-256 `63334320…5bc18`）・`build/tools/jbinit/binpack.dmg`（3,394,876 B、SHA-256 `b9679b9f…2bed`）。前提条件の欠落（サブモジュール、palera1nLoader.ipa・binpack.tar、Apple SDK、ld64・cctools・ldid・fakeroot・mkfs.hfsplus）はビルド時に全て解決済み。詳細は `docs/jbinit-build-report.md` §8、`docs/pongo-evaluation-report.md` §6。残るのは実機検証のみ。
+6. Xystem 構築手順書と VM 側ステージングは**完了（2026-12-18）**：`docs/xystem-build-runbook.md`（フェーズ A〜C、容量予算、ロールバック計画）と `scripts/stage_xystem.sh`（`build/staging/xystem/` に部品を集め MANIFEST.json を生成。Cryptex 器は実物 os.dmg + 実物 sidecar で生成済みだが apticket はダミーのため実機由来の実物への差し替え必須。rootfs dmg の SHA-256 は `8b8ec97e…04e163`）。2026-12-20 にステージングへ Pongo.bin・ramdisk.dmg・binpack.dmg を追加。`tools/PongoOS-Turdus-src/` は未使用のコピーとして削除済み。
+7. 残る実機前ゲート：G-2（15.8.8 署名の実施直前再確認）、G-4（バックアップ）、G-5（onboard blob ダンプ）、G-6（空き 20GB 以上）。G-7 はビルド完了（2026-12-19）。残るのは実機検証のみ。G-8 は APFS 抽出完了（trustcache / root_hash の台帳化まで完了）。
 
 ## Stage G: iPhone 7 iOS 18 手法の N112 適応（2026-12-20 追加）
 
@@ -109,9 +110,9 @@
 3. N112 専用に作り直す部分：kernelcache（**`kc_tool` がリポジトリに無く構築法不明。最大の欠落。15.8.8 kext を Darwin 24 カーネルに載せる前提の案は危険。17 ポートの kext 等の供給源を再検討すること**）、DT（ベースを N112 15 DT に。v2 はノード移植まで済み。残りは dt_add17／dt_add18 の PROPS 類と serial-device の向け直し。**e-apfs の扱いは RD17 判断とセットで決めること**）、15-files オーバーレイ（カメラ 8MP、オーディオ、Wi-Fi は BCM4345、thermal〔**thermalmonitord は N112AP ハッシュの再計算＋パッチの作り直し**〕、AOP、multitouch、ProgressUI。**N112 15.8.8 IPSW の取得が先**）、camfix（N112 用の行追加）、locspoof のターゲット（モデム無し・GNSS 無し。**N112 での locspoof 要否は未確定**）、壁紙の論理サイズ（320w-568h）。
 4. 不要な部分：bbspoof・CommCenter 差し替え・キャリアバンドル・ベースバンドリンク、Phone.app、Wallet、Touch ID 関連、ccfix、Watch スタック、dmfix／Compass（磁気センサー無しなら。**DT 上には `/arm-io/aop/iop-aop-nub/compass` が存在するため、ハードウェアの有無は別途確認**）。**警告：`NanoUniverse`／`WatchFacesWallpaperSupport`／`NanoTimeKit` は Watch 本体ではなくロック画面の壁紙アートのため残すこと。誤って削ると PosterBoard がクラッシュループする。キャリアバンドル除外の際、非 Mach-O リソース（CoreTelephony の `~iphone.strings` 等）は残すこと。** Touch ID 関連はファイル除外の有無に関わらず、mesa 不在の N112 で `biometrickitd`／`coreauthd`／Setup Assistant が引っかからないか検証が必要。
 5. Activation Lock：リポジトリは「15.8.8 でセットアップとアクティベーション済み」が前提。対象 iPod はそれを満たせない。**ブート実証（SpringBoard／アクティベーション画面まで）は可能見込みだが、実用（ホーム画面で使える状態）は Setup Assistant のバイパスなしには不可。** 目標を二段に分け、第2段は別トラックとする。
-6. 次の作業（VM 内。2026-12-20 検証で入れ替え）：(1) iPad 7 18.7.12 IPSW から kernelcache を展開し表示ドライバ 4 件の有無を確認（**最優先**。同時に `artifacts/kernelcache.im4p` との kext 差分も調べる）、(2) kernelcache 構築法の特定（(1) と並列可。15.8.8 kext の流用は危険）、(3) ブート必須部品のブロッカー解消（`sep_racer` 別経路入手、G-7 承認・準備、Stage C パッチ済み自前 KPF の確認。**prebuilt KPF は `iPod9,1` 未対応**）、(4) N112 15.8.8 IPSW の取得と 15-files 抽出（**前倒し**。thermalmonitord の N112AP ハッシュ再計算を含む）、(5) dt_add17／dt_add18 の N112 移植と方式統一（device-tree-tag、serial-device、e-apfs、`cryptex1/current` vs `currend`・`orig-fs`・kernelcache `.bak` の設計統一、スライス番号決め打ちは N112 での実機確認が必要、`run.tool` の Mac 専用ツールの Linux 代替見積もり）、(6) SE 2 オーバーレイの N112 版リスト（NanoUniverse 等は残す、非 Mach-O リソースは保守的に残す）、(7) RD17 分割の N112 適応（`bk_files` ハードゲートと未アクティベート時の挙動精査）、(8) カスタム sepOS の検証準備、(9) Activation Lock：Setup Assistant バイパスの調査（別トラック。**第1段の達成基準は「アクティベーション画面表示または SSH 到達」**）、(10) runbook 更新。未確認事項：対象個体のパスコード有無、`Data` マウント可否、BCM4345 を 18 の `AppleBCMWLAN` dext が認識するか。
+6. 次の作業（VM 内。2026-12-20 検証で入れ替え。**2026-12-20 夕方の進捗を反映**）：(1) iPad 7 18.7.12 IPSW から kernelcache を展開し表示ドライバ 4 件の有無を確認（**完了**。MIPI DSI・lm3534 は有り、pinot・chestnut は無し。`artifacts/kernelcache.im4p` との kext 差分も完了。**kc_tool の注入は 13 件のみで削除は 0 件。表示ドライバ 2 件を含む**。詳細は `docs/kc-tool-investigation.md`）、(2) kernelcache 構築法の特定（**`kc_tool` は作者の非公開ツールと判明。入手は作者への問い合わせか自前構築の二択。出発点は `kextport.c`。詳細は `docs/kc-tool-investigation.md`**）、(3) ブート必須部品のブロッカー解消（`sep_racer` は別経路入手のまま未入手。G-7 はビルド完了。**KPF の適合性は純正 18.7.12 kernelcache に対して静的に確認済み。真の確認はブート時のみ。prebuilt KPF は `iPod9,1` 未対応のため自前ビルドを使うこと**）、(4) N112 15.8.8 IPSW の取得と 15-files 抽出（**IPSW 全量の取得は完了。SHA-256 照合済み、署名も確認済み**。thermalmonitord の N112AP ハッシュ再計算を含む 15-files 抽出はこれから）、(5) dt_add17／dt_add18 の N112 移植と方式統一（**移植スクリプトは完成。プロパティ 17 件はドナーとバイト一致。v2 ドラフトへのマージは検証済みだが未適用。判断待ち**。device-tree-tag、serial-device、e-apfs、`cryptex1/current` vs `currend`・`orig-fs`・kernelcache `.bak` の設計統一、スライス番号決め打ちは N112 での実機確認が必要、`run.tool` の Mac 専用ツールの Linux 代替見積もり）、(6) SE 2 オーバーレイの N112 版リスト（**完了。採用 997 件／除外 13 件。詳細は `docs/se2-overlay-list.md`**）、(7) RD17 分割の N112 適応（**精査は完了。`bk_files` は 6 経路＋UUID ごとの合計で、`activation_records` 不在だけでは 0 にならない。ゲートは REAL_SPLIT ビルド限定。詳細は `docs/rd17-investigation.md`**）、(8) カスタム sepOS の検証準備（**完了。レシピは流用可だが、img4・Linux 版 lzvn・sep-firmware 2 本が不足。まず stock j171 sepOS を試すのが筋。詳細は `docs/custom-sepos-prep.md`**）、(9) Activation Lock：Setup Assistant バイパスの調査（別トラック。**第1段の達成基準は「アクティベーション画面表示または SSH 到達」**）、(10) runbook 更新（**1 回目レビューの指摘 5 件を修正済み。trustcache 4×u8、KPF 行番号、runbook の抜け、Pongo／jbinit の完了化、容量見積もりの修正**）。未確認事項：対象個体のパスコード有無、`Data` マウント可否、BCM4345 を 18 の `AppleBCMWLAN` dext が認識するか。**Antigravity レビューは 2026-12-20 にクォータ切れ（429、リセットは 2026-12-27 頃）。kc_tool 調査、SE 2 リスト、sepOS 準備のレビューは完了済み。kernelcache／表示、RD17、dt_add、iBoot64Patcher、ドキュメント修正のレビューは未実施で、クォータ回復後に再実施すること。**
 7. 制約：`run.tool` は Mac 専用スクリプト（zsh、hdiutil、PlistBuddy、codesign）のため VM ではそのまま動かない。手法を Linux 版に書き直す。iOS 15 システムボリュームの消去プロンプトは N112 では実行しない（ワイプ禁止）。
 
 ## 優先順位の考え方
 
-Stage A が全ての前提 (jetsam、MobileGestalt、Cryptex 部品が rootfs の中にある)。次に B (DT) と C (KPF) は独立に進められる。D は A〜C の部品が揃ってからでも遅くない。E は並行調査。**Stage F（rootfull/fakefs 設計）は 2026-12-18 に設計書が完成し、分岐点 F-1 は同日解決済み（rootfull 不要、ワイプ不要）。同日に Xystem 構築手順書（`docs/xystem-build-runbook.md`）と VM 側ステージング（`scripts/stage_xystem.sh`）も完了。残るのはゲート G-2・G-4・G-5・G-6 の確認と、G-7 のブロック解除（Pongo.bin / jbinit ビルドは実行リスク検査で保留中のためユーザー承認待ち）、および sep_racer バイナリの入手。**Stage G（iPhone 7 iOS 18 手法の N112 適応）は 2026-12-20 に追加。**2026-12-20 検証で優先順位を入れ替え：最優先は iPad 7 18.7.12 kernelcache の展開と表示ドライバ確認、kc_tool 特定は並列。** 次にブート必須部品のブロッカー解消（sep_racer、G-7、Stage C KPF）と N112 15.8.8 IPSW の取得（前倒し）、dt_add17／dt_add18 の N112 移植と方式統一。Activation Lock はブート実証と切り分け、実用化は別トラックとする。**
+Stage A が全ての前提 (jetsam、MobileGestalt、Cryptex 部品が rootfs の中にある)。次に B (DT) と C (KPF) は独立に進められる。D は A〜C の部品が揃ってからでも遅くない。E は並行調査。**Stage F（rootfull/fakefs 設計）は 2026-12-18 に設計書が完成し、分岐点 F-1 は同日解決済み（rootfull 不要、ワイプ不要）。同日に Xystem 構築手順書（`docs/xystem-build-runbook.md`）と VM 側ステージング（`scripts/stage_xystem.sh`）も完了。G-7（Pongo.bin／jbinit ビルド）は 2026-12-19 に完了。残るのはゲート G-2・G-4・G-5・G-6 の確認と、sep_racer バイナリの入手。**Stage G（iPhone 7 iOS 18 手法の N112 適応）は 2026-12-20 に追加。**2026-12-20 夕方までに Stage G の VM 内作業の多くが完了：kernelcache 展開と表示ドライバ確認（2 件有り・2 件無し）、kext 差分（注入 13 件）、kc_tool は非公開と判明、N112 IPSW 取得、dt_add 移植（マージは判断待ち）、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher 実適用、runbook 指摘修正。残る VM 内の大きな作業は、表示ドライバ 2 件の注入（供給源は 17 ポートの kext 等）、kc_tool の入手または自前構築、dt_add 移植結果の v2 へのマージ判断、e-apfs／RD17 分割の判断、15-files 抽出（thermalmonitord の N112AP ハッシュ再計算を含む）、Antigravity レビューの再実施（クォータ回復後）。** Activation Lock はブート実証と切り分け、実用化は別トラックとする。**

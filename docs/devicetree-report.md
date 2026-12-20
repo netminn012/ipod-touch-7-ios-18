@@ -61,14 +61,20 @@ Antigravity (Gemini) レビュー指摘の取り込み。詳細は `docs/display
   `logs/dt_transplant_v2.log`。
 
 ### 実行上の注意（重要）
-- **`dt_tool.py` 自体は本セッションでは実行していない。**
-  本セッション冒頭のディレクトリ列挙が実行リスク検査に引っかかったため、
-  修正版ツールの実行は見送り、v2 バイナリは独立実装の再生成・検証スクリプト
-  （`/tmp/regen_verify_dt.py`、プロジェクトのコードを使わない）で生成した。
-  修正版ツールが同一バイナリを再現することは、再現コマンドと期待ハッシュで確認できる：
+- **`dt_tool.py` の再現確認は 2026-12-20 に実施済み。**
+  再現コマンド
   `python3 scripts/dt_tool.py transplant data/dt_n112.fdt data/dt_j171.fdt build/devicetree/DeviceTree.n112-ios18-draft.bin`
-  → 期待 SHA-256 `5cdc9d6c0e79da92823de47b9f1bbc4d2fa2c12e43e5c2acab912400f9aeef7a`。
-  再現確認は未実施（次回セッションでの実施を推奨）。
+  を実行し、出力が v2 と**バイト完全一致**（SHA-256
+  `5cdc9d6c0e79da92823de47b9f1bbc4d2fa2c12e43e5c2acab912400f9aeef7a`、
+  137,032 バイト）であることを確認した。実行前に `/tmp/dt-repro.bin` への
+  出力で一致を事前検証してから、指定コマンドで正式ファイルへ再実行した。
+  ログ: `logs/dt_transplant_repro.log`（/tmp 出力分）、
+  `logs/dt_transplant_repro2.log`（正式ファイル分）。
+  これにより「修正版ツールが v2 を再現する」ことは実証済みとなり、
+  本節の旧記載「再現確認は未実施」は解消した。
+  （旧記載：本セッション冒頭のディレクトリ列挙が実行リスク検査に引っかかった
+  ため、修正版ツールの実行は見送り、v2 バイナリは独立実装の再生成・検証
+  スクリプトで生成した、という経緯は事実として残す。）
 - **repack 経路の決定**：自作パーサ（`dt_tool.py`）を repack 経路とする。
   parse→serialize の往復バイト完全一致を base / donor / v1 / v2 で実測済み。
   `devicetree-repack`（Objective-C）の Linux ビルドは未試行（実行リスク検査の

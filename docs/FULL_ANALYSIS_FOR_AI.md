@@ -211,7 +211,7 @@ iPad 6 移植は「カスタム IPSW を焼く」方式ではない。手順は:
 
 ### 2.2 palera1n/PongoOS (iOS15 ブランチ) — KPF
 
-- 「cryptex パッチ」の実体は `checkra1n/kpf/main.c` (6,116行) の **`ipad6_ipados18` 専用分岐**。有効化条件 (L5110–5123): カーネルの Darwin メジャーが 24 (= iOS 18) かつ DT の `model` が **iPad7,1〜7,6** のいずれか。
+- 「cryptex パッチ」の実体は `checkra1n/kpf/main.c` (3,172行) の **`ipad6_ipados18` 専用分岐**。有効化条件 (L2641–2652): カーネルの Darwin メジャーが 24 (= iOS 18) かつ DT の `model` が **iPad7,1〜7,6** のいずれか。
 - パッチ1 `kpf_apfs_root_hash_new()` (L2133–2165): APFS の graft 時 root hash 検証の呼び出し `bl` を `mov w0,#0` (0x52800000) に置換し、検証を常時成功化。アンカーは `ubfx x2, xN, #3, #1` 命令パターン。
 - パッチ2 `kpf_apfs_handle_fsioc_graft_new()` (L2170–2196): FSIOC_GRAFT の payload+manifest の Image4 検証も同方式で無効化。
 - 付随処理 (L5126–5185): 同条件で boot_args を iOS13 形式レイアウトから **iOS18 形式 (Revision=3/Version=2) へ組み替え**、DT `/chosen/memory-map` に `FunnyBootArgs` として登録する。17 の LLB が渡す旧形式のままでは 18 カーネルが読めないための措置。
@@ -422,7 +422,7 @@ Phase 3 (差分) と Phase 4 (A–E 判定) をまとめた文書。根拠は SO
 | 10 | Legacy-iOS-Kit | **B** | Linux バイナリ一式あり。ただし ramdisk はキー依存で iOS 18 は明示拒否 (restore.sh L13959)。補助ツールとして |
 | 11 | turdus PongoOS + sep_racer | **C** | ローダ層は socnum のみで分岐し 0x8010 は明示対象 (sep.c L2089–2124) = 原理は A 相当。ただし sep_racer はクローズドで `sep_flag 0x12` の意味が不明。値を変える必要が出た場合に手が出せない |
 | 12 | SEP ファーム (j171) の起動時ロード | **B** | 機構は T8010 で実績あり (iPad 6)。N112 向けの変数は DT 前提 (sep_setup の panic 条件) と SEP 永続データの世代引き継ぎ (未確認) |
-| 13 | palera1n KPF (iOS15 ブランチ) | **C** | **必須修正を特定**: `ipad6_ipados18` 判定 (kpf/main.c L5110–5123) の model リストが iPad7,1〜7,6 のみで **iPod9,1 が含まれない**。ここに iPod9,1 を足さないと graft 検証無効化と boot_args 18 形式化が発動しない。カーネルが同一バイナリのためパターン側は問題ない見込み |
+| 13 | palera1n KPF (iOS15 ブランチ) | **C** | **必須修正を特定**: `ipad6_ipados18` 判定 (kpf/main.c L2641–2652) の model リストが iPad7,1〜7,6 のみで **iPod9,1 が含まれない**。ここに iPod9,1 を足さないと graft 検証無効化と boot_args 18 形式化が発動しない。カーネルが同一バイナリのためパターン側は問題ない見込み |
 | 14 | palera1n CLI / jbinit | **A** | 公式サポートに iPod touch 7 × iOS 15 が明記 (palera1n.1)。setup_fakefs は本手法では未使用 |
 | 15 | カーネル (kernelcache.release.ipad7c) | **A** | 無改造で IM4M 包み直しのみ。iPad 6 の実績どおり |
 | 16 | LLB (N112 の 15.8.8) | **B** | 復号は gaster kbag (キー不要) か Firmware Keys の二経路。パッチ連鎖 (iBoot64Patcher→iBootPatch2→IM4M) は設計済み |
@@ -472,7 +472,7 @@ E 判定は今回なし。全コンポーネントに「実績のある経路」
 
 ## §3. iPad 6 用 KPF の N112 転用 (Phase 5-3)
 
-- ブロッカーは1点に特定できた: `ipad6_ipados18` 判定 (palera1n/PongoOS iOS15 ブランチ `checkra1n/kpf/main.c` L5110–5123) の model リストに iPod9,1 が無い。**修正はこのリストへの iPod9,1 追加 (と、それに伴う分岐名の一般化) のみ**で、パッチ本体 (命令パターンマッチ) はカーネルが同一バイナリのため iPad 6 と同条件で当たる見込み。
+- ブロッカーは1点に特定できた: `ipad6_ipados18` 判定 (palera1n/PongoOS iOS15 ブランチ `checkra1n/kpf/main.c` L2641–2652) の model リストに iPod9,1 が無い。**修正はこのリストへの iPod9,1 追加 (と、それに伴う分岐名の一般化) のみ**で、パッチ本体 (命令パターンマッチ) はカーネルが同一バイナリのため iPad 6 と同条件で当たる見込み。
 - 同じ分岐で boot_args の iOS18 形式への組み替え (L5126–5185) も行われるため、この修正を入れないと graft 以前に boot_args で詰まる可能性が高い。
 
 ## §4. N112 用 DeviceTree に必要な 16〜18 世代の差分 (Phase 5-4)
@@ -533,7 +533,7 @@ E 判定は今回なし。全コンポーネントに「実績のある経路」
 
 ## Stage C: KPF の N112 対応
 
-1. palera1n/PongoOS (iOS15 ブランチ) の kpf/main.c L5110–5123 の model リストに iPod9,1 を追加するパッチを作成する (ローカルにソースを取得し、diff として保管。ビルド可否も確認)。
+1. palera1n/PongoOS (iOS15 ブランチ) の kpf/main.c L2641–2652 の model リストに iPod9,1 を追加するパッチを作成する (ローカルにソースを取得し、diff として保管。ビルド可否も確認)。
 2. ipad6_ipados18 分岐の他の前提 (Darwin 24 判定、boot_args 組み替え) が iPod9,1 でもそのまま妥当か精読する。
 
 ## Stage D: ブート部品の静的検証

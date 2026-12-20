@@ -43,7 +43,7 @@
 
 ### 2.2 palera1n/PongoOS (iOS15 ブランチ) — KPF
 
-- 「cryptex パッチ」の実体は `checkra1n/kpf/main.c` (6,116行) の **`ipad6_ipados18` 専用分岐**。有効化条件 (L5110–5123): カーネルの Darwin メジャーが 24 (= iOS 18) かつ DT の `model` が **iPad7,1〜7,6** のいずれか。
+- 「cryptex パッチ」の実体は `checkra1n/kpf/main.c` (3,172行) の **`ipad6_ipados18` 専用分岐**。有効化条件 (L2641–2652): カーネルの Darwin メジャーが 24 (= iOS 18) かつ DT の `model` が **iPad7,1〜7,6** のいずれか。
 - パッチ1 `kpf_apfs_root_hash_new()` (L2133–2165): APFS の graft 時 root hash 検証の呼び出し `bl` を `mov w0,#0` (0x52800000) に置換し、検証を常時成功化。アンカーは `ubfx x2, xN, #3, #1` 命令パターン。
 - パッチ2 `kpf_apfs_handle_fsioc_graft_new()` (L2170–2196): FSIOC_GRAFT の payload+manifest の Image4 検証も同方式で無効化。
 - 付随処理 (L5126–5185): 同条件で boot_args を iOS13 形式レイアウトから **iOS18 形式 (Revision=3/Version=2) へ組み替え**、DT `/chosen/memory-map` に `FunnyBootArgs` として登録する。17 の LLB が渡す旧形式のままでは 18 カーネルが読めないための措置。

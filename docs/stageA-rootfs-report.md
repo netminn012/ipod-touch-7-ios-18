@@ -265,16 +265,21 @@ EOF で失敗した (failed to get reader length: Head "...": EOF)。
   との照合でも検証済み。
 - ヘッダ (24 B): `version` u32 LE (= 2) + `uuid[16]` + `entry_count` u32 LE
   (offset 20)。count は両ファイルでエントリ数と一致 (89 / 30)。
-- エントリ (24 B): `cdhash[20]` + `hash_type` u16 LE (= 2) +
-  `category` u16 LE。
-  - 別表記 (HackTricks / theevilbit) では `cdhash[20]` + u8 `hash_type` +
-    u8 `flags` + u8 `constraintCategory` + u8 `reserved0`。`flags` と
-    `reserved0` は全 119 エントリで 0 のため、両表記は本データでは区別できない。
-    本報告では Henze の u16 分割を主とする。
+- エントリ (24 B): `cdhash[20]` + u8 `hash_type` (= 2) + u8 `flags` +
+  u8 `constraint_category` + u8 `reserved0`。
+  - 旧表記 (Henze の gist) では `cdhash[20]` + `hash_type` u16 LE +
+    `category` u16 LE と書かれていたが、これは誤りである。正しい構造は
+    4×u8 で、u16 分割は byte 21 (`flags`) と byte 23 (`reserved0`) を
+    隠してしまう。本データでは `flags` と `reserved0` は全 119 エントリで
+    0 のため、両表記は数値的に一致する（`hash_type` u16 = 2、
+    `category` u16 = `constraint_category` の値）。数値の一致は偶然ではなく、
+    flags/reserved0 が 0 であることの帰結であり、構造の正しさを u16 側が
+    証明するものではない。flags が非 0 の場合、u16 読みでは `hash_type` が
+    誤読される（例：flags=1 → 0x0102 = 258）。
 - **cdhash の定義: SHA-256(CodeDirectory blob) の先頭 20 バイト。**
   CodeDirectory の `hashType` = 2 (SHA-256) に対応し、trustcache の
   `hash_type` = 2 はこれと一致する。SHA-1 ではない。
-- `category` (Launch Constraint カテゴリ、Henze 解説による):
+- `constraint_category` (Launch Constraint カテゴリ、Henze 解説による):
   - 0: No Constraints
   - 1: Self: `(on-authorized-authapfs-volume || on-system-volume) &&
     launch-type == 1 && validation-category == 1`; Parent: `is-init-proc`
@@ -287,8 +292,8 @@ EOF で失敗した (failed to get reader length: Head "...": EOF)。
     validation-category == 1) || is-init-proc`
   - 5: Self: `validation-category == 1`; Parent: 4 と同じ
   - 6, 7: gist 参照 (本データには出現しない)
-- 分布: System (89 件): cat 0 ×70、cat 5 ×7、cat 2 ×6、cat 4 ×5、cat 1 ×1。
-  App (30 件): cat 1 ×16、cat 2 ×14。
+- 分布: System (89 件): constraint_category 0 ×70、5 ×7、2 ×6、4 ×5、1 ×1。
+  App (30 件): constraint_category 1 ×16、2 ×14。
 
 ### 検証方法と結果 (statically verified)
 - パーサ `scripts/parse_trustcache.py`: IM4P 容器 (DER) をパースし、
@@ -321,7 +326,7 @@ EOF で失敗した (failed to get reader length: Head "...": EOF)。
   - 結論: 両 trustcache の cdhash は「SHA-256(CodeDirectory) の先頭 20 バイト」
     で確定。SHA-1 候補は 0 件。
 - エントリ全表: `logs/trustcache-entries.txt` (119 件、cdhash + hash_type +
-  category)。
+  flags + constraint_category + reserved0)。
 - System trustcache の 89 件が何をカバーするか: App 側と同様、System Cryptex 内の
   standalone Mach-O バイナリ (DSC 外) が対応物とみられる。サンプル 6/6 が
   standalone バイナリで一致し、抽出済み DSC 由来の dylib (libMobileGestalt) や
@@ -330,8 +335,8 @@ EOF で失敗した (failed to get reader length: Head "...": EOF)。
 ### 含意
 - 追記5 の残件「entry format still undetermined」は**解決した**。
 - Xystem 設計への含意: Cryptex 器の sidecar は実物のまま使える。エントリの
-  category は AMFI の起動制約であり、KPF graft パッチが検証を無効化する前提
-  では運用上の変更は不要。ただし category 1 のバイナリ
+  constraint_category は AMFI の起動制約であり、KPF graft パッチが検証を無効化する前提
+  では運用上の変更は不要。ただし constraint_category 1 のバイナリ
   (launchd 起動のシステムサービス) は、18 側で launchd から起動される際の
   親制約 (is-init-proc) が働く点に注意 (実機検証時に意識すること)。
 - 注意: /tmp は 512 MB tmpfs で、System Cryptex の /System/Library/Caches
@@ -344,3 +349,24 @@ EOF で失敗した (failed to get reader length: Head "...": EOF)。
 - root_hash と復号済み dmg の APFS ハッシュツリーとの静的照合
   (追記5 からの残件、ツール要)。
 - 上記すべて静的解析のみ。実機への接続・書き込みは行っていない。
+
+## 追記7 (2026-12-20、trustcache エントリ定義の訂正 — Antigravity レビュー指摘)
+
+- 追記6 はエントリ後半 4 バイトを `hash_type` u16 + `category` u16 と
+  記載していたが、正しい構造は **u8 `hash_type` + u8 `flags` + u8
+  `constraint_category` + u8 `reserved0`** である。追記6 の該当箇所を
+  訂正済み。カテゴリ値そのもの（分布・意味）は変わらない。
+- 実データによる照合（2026-12-20、両 trustcache・全 119 エントリ）：
+  byte 20 (`hash_type`) は全件 2、byte 21 (`flags`) は全件 0、byte 23
+  (`reserved0`) は全件 0、byte 22 (`constraint_category`) の分布は
+  System {0:70, 1:1, 2:6, 4:5, 5:7}、App {1:16, 2:14} で追記6 の
+  分布と一致。u16 読みと 4×u8 読みが数値的に一致するのは flags /
+  reserved0 が 0 だからであり、構造の区別は実データだけでは付かない。
+  訂正の根拠は構造定義そのもの（4×u8 が正しいエントリ構造）である。
+- 修正したもの：`scripts/parse_trustcache.py`（docstring とパースを
+  4×u8 化し、`constraint_category` / `reserved0` の分布を表示。修正後の
+  実測で上記の分布を確認。`scripts/cdhash_check.py` は従来から 5 要素
+  タプルで 4×u8 として扱っており、照合結果 30/30・6/6 に変化なし。
+  表示ラベル `cat=` / `res=` を `constraint_category=` /
+  `reserved0=` に改めた）、`logs/trustcache-entries.txt`（全表を
+  5 列で再生成。値は不変）、`docs/PRE_DEVICE_READINESS.md` の台帳記述。

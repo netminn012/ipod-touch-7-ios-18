@@ -9,10 +9,11 @@
 #   - Cryptex 器 (scripts/build_cryptex_container.py で生成。os.dmg は実物、
 #     apticket のみダミー。実機の onboard blob ダンプで差し替える)
 #   - KPF / openra1n / iBootPatch2 (ビルド済み)
+#   - Turdus Pongo.bin、jbinit ramdisk.dmg / binpack.dmg (2026-12-19 ビルド済み)
 #   - DeviceTree ドラフト、復号済み LLB、N112 用 jetsam plist、抽出済み dyld (参照用)
 #
 # 揃っていないもの (台帳の missing 欄に記録。実機工程の前に別途用意が必要):
-#   - Turdus Pongo.bin、jbinit ramdisk.dmg / binpack.dmg、sep_racer バイナリ
+#   - sep_racer バイナリ
 #   - LLB.img4 / devicetred.img4 / kernelcachd / EVA.img4 (IM4M 署名が必要)
 #   - apticket.n112ap.im4m の実物 (onboard blob ダンプ由来)
 #   - sep-firmware.j171.RELEASE.im4p (iPad 7 IPSW から未抽出)
@@ -37,6 +38,9 @@ APP_RH="$PROJ/data/cryptex/ipsw_18.7.12/094-32850-046.dmg.root_hash"
 KPF="$PROJ/build/tools/kpf/checkra1n-kpf-pongo"
 OPENRA1N="$PROJ/build/tools/openra1n/openra1n"
 IBOOTPATCH2="$PROJ/build/tools/ibootpatch2/iBootpatch2"
+PONGO_BIN="$PROJ/build/tools/pongo/Pongo.bin"
+JBINIT_RAMDISK="$PROJ/build/tools/jbinit/ramdisk.dmg"
+JBINIT_BINPACK="$PROJ/build/tools/jbinit/binpack.dmg"
 DT_DRAFT="$PROJ/build/devicetree/DeviceTree.n112-ios18-draft.bin"
 LLB_DEC="$PROJ/build/llb/LLB.n112.dec.bin"
 JETSAM="$PROJ/build/rootfs/n112-jetsam/com.apple.jetsamproperties.N112.plist"
@@ -79,6 +83,9 @@ check_file "$APP_RH"        200        "App root_hash"
 check_file "$KPF"           100000     "KPF (iPod9,1 パッチ済み)"
 check_file "$OPENRA1N"      100000     "openra1n"
 check_file "$IBOOTPATCH2"   20000      "iBootPatch2"
+check_file "$PONGO_BIN"     200000     "Pongo.bin (Turdus)"
+check_file "$JBINIT_RAMDISK" 2000000   "jbinit ramdisk.dmg"
+check_file "$JBINIT_BINPACK" 3000000   "jbinit binpack.dmg"
 check_file "$DT_DRAFT"      100000     "DeviceTree ドラフト"
 check_file "$LLB_DEC"       500000     "復号済み LLB"
 check_file "$JETSAM"        40000      "N112 用 jetsam plist"
@@ -110,6 +117,10 @@ echo "OK: Cryptex 器を生成 (apticket はダミー。BUILD_INFO.json に警�
 cp "$KPF" "$STAGE/tools/checkra1n-kpf-pongo"
 cp "$OPENRA1N" "$STAGE/tools/openra1n"
 cp "$IBOOTPATCH2" "$STAGE/tools/iBootpatch2"
+# Pongo.bin・jbinit ramdisk/binpack は 2026-12-19 ビルド完了分を同梱する
+cp "$PONGO_BIN" "$STAGE/tools/Pongo.bin"
+cp "$JBINIT_RAMDISK" "$STAGE/tools/ramdisk.dmg"
+cp "$JBINIT_BINPACK" "$STAGE/tools/binpack.dmg"
 cp "$DT_DRAFT" "$STAGE/rootfs/DeviceTree.n112-ios18-draft.bin"
 cp "$LLB_DEC" "$STAGE/rootfs/LLB.n112.dec.bin"
 cp "$JETSAM" "$STAGE/rootfs/com.apple.jetsamproperties.N112.plist"
@@ -156,16 +167,9 @@ manifest["referenced_files"].append({
     "note": "復号済み rootfs dmg。実機工程で /mnt8/root.dmg へ転送する"})
 
 # 未入手の部品。いずれも実機工程の前に別途用意が必要。
+# (Pongo.bin・ramdisk.dmg・binpack.dmg は 2026-12-19 ビルド完了のため
+#  ステージングに含め、missing からは外した。)
 manifest["missing"] = [
-    {"name": "Pongo.bin (Turdus)",
-     "status": "missing",
-     "note": "turdus-m3rula/PongoOS dev/sephaxx の clone+ビルドが必要。実行リスク検査で保留中のためユーザー承認待ち。詳細は docs/pongo-evaluation-report.md"},
-    {"name": "ramdisk.dmg (jbinit)",
-     "status": "missing",
-     "note": "tools/jbinit-src から gmake -j10 DEV_BUILD=1 でビルド。実行リスク検査で保留中のためユーザー承認待ち。詳細は docs/jbinit-build-report.md"},
-    {"name": "binpack.dmg (jbinit)",
-     "status": "missing",
-     "note": "ramdisk.dmg と同じ。tools/jbinit-src からビルド"},
     {"name": "sep_racer (v1.0.4 バイナリ)",
      "status": "missing",
      "note": "sep.lol は VM から到達不可。ユーザーの PC 等の別ネットワーク経由で入手し data/sep/sep_racer に保管、SHA-256 を記録する"},

@@ -147,7 +147,7 @@ def main():
     print(f"unmatched trustcache entries: {len(unmatched_entries)}")
     for e in unmatched_entries[:10]:
         print(f"  UNMATCHED {e[0].hex()} hash_type={e[1]} flags={e[2]} "
-              f"cat={e[3]} res={e[4]}")
+              f"constraint_category={e[3]} reserved0={e[4]}")
 
 
 if __name__ == '__main__':

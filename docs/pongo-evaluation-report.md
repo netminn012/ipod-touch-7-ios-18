@@ -11,7 +11,7 @@
 | 項目 | 状態 | 備考 |
 |---|---|---|
 | Turdus Pongo.bin の所要仕様 | **analysed** | 下記 §1 で特定済み |
-| Turdus Pongo.bin の取得 | **ブロック中** | 唯一の文書化された正規経路は Turdus PongoOS の clone＋ビルド。clone は任務の指示により試行していない（§4） |
+| Turdus Pongo.bin の取得 | **ビルド完了**（`built`、2026-12-19） | Turdus PongoOS をソースからビルド。成果物は `build/tools/pongo/Pongo.bin`（237,792 B）。詳細は §6 |
 | checkra1n PongoOS（iOS15 ブランチ）からの Pongo.bin 代替 | **analysed — 文書化された代替として不十分** | ビルド経路は存在するが、Turdus 要件を満たすと文書で断定できない（§3）。ビルド自体も未実施（実行リスク検査の通知が対象ツリーに付与されたため。§5） |
 | palera1n CLI（`tools/palera1n-src/`）からの Pongo.bin | **analysed — 経路なし** | ホスト側 CLI であり、Pongo.bin のビルド経路を持たない（§3.4） |
 
