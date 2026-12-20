@@ -15,16 +15,8 @@ iPhone 7 の iOS 18 移植手法を応用して、iPadOS ではなく iOS とし
 
 ## 進捗（2026-12-20 時点）
 
-- rootfs + Cryptex の復号・APFS 展開
-- KPF に iPod9,1 対応パッチを当ててビルド
-- Pongo.bin + jbinit（ramdisk / binpack）のビルド
-- trustcache v2 フォーマットの解明
-- dyld / apticket の検証経路の解析
-- iBoot64Patcher の静的再現（sigcheck パターン等）
-- DeviceTree ドラフト v2（phandle 衝突を修正、221 項目チェック通過）
-- 表示まわりの調査（DT にパネルタイミングなし。表示の生死はカーネルの 4 ドライバ次第）
-- F-1 解決：iOS 15 ベースは rootless のまま、`palera1n -fp` で fakefs 起動。ワイプ不要
-- iPhone 7 iOS 18 手法の N112 適応計画（Stage G）
+VM 内での解析・ビルド段階。DeviceTree ドラフト v2 まで完了。まだ起動していない。
+具体的な進捗は [docs/PROGRESS.md](docs/PROGRESS.md)。
 
 ## Todo（優先順）
 
@@ -43,10 +35,30 @@ iPhone 7 の iOS 18 移植手法を応用して、iPadOS ではなく iOS とし
 - Activation Lock はこのプロジェクトでは解除できない。ロックされた実機はブート実証までが限界
 - ワイプ・復元・初期化は禁止。iOS 15 はロールバック用に残す
 
+## クレジット
+
+- asdfugil (Nick Chan) — iPad 6 iPadOS 18 移植、openra1n、iBootPatch2
+- amy-and-nicole — iPhone 7 iOS 18 / iOS 16 移植
+- pwnerblu — iPhone SE iOS 16 移植（手法ドナー）
+- palera1n チーム、checkra1n チーム — palera1n、PongoOS、KPF
+- turdus merula チーム (sep.lol) — sep_racer
+- khanhduytran0 — devicetree-parse
+- verygenericname — SSHRD_Script
+- blacktop — ipsw (AEA 復号)
+- LukeZGD — Legacy-iOS-Kit
+
+## 参考文献
+
+- iPad 6 iPadOS 18: https://github.com/asdfugil/ipad6-ipados18
+- iPhone 7 iOS 18: https://github.com/amy-and-nicole/iphone-7-7p-ios-18
+- iPhone SE iOS 16: https://github.com/pwnerblu/iphonese-ios16
+- palera1n: https://palera.in
+- ipsw.me（署名状態）: https://ipsw.me
+
 ## 詳細ドキュメント
 
+- [docs/PROGRESS.md](docs/PROGRESS.md) — 具体的な進捗
 - [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) — 段階とゲート、全体の進め方
 - [docs/iphone7-ios18-adaptation.md](docs/iphone7-ios18-adaptation.md) — iPhone 7 手法の N112 適応計画
 - [docs/fakefs-xystem-design.md](docs/fakefs-xystem-design.md) — fakefs / Xystem 設計
 - [docs/display-investigation.md](docs/display-investigation.md) — 表示まわりの調査
-- [docs/CREDITS.md](docs/CREDITS.md) — クレジットと参考文献
