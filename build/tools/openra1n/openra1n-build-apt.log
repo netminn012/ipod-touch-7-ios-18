@@ -1,0 +1,42 @@
+ ASM	payloadssrc/s8000.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/s8000.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/s8001.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/s8001.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/s8003.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/s8003.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/t7000.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/t7000.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/t8010.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/t8010.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/t8011.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/t8011.o
+Done, base address: 0x1000002a0
+ ASM	payloadssrc/t8015.S
+ld64.lld: warning: Option `-static' is not yet implemented. Stay tuned...
+ OBJCOPY payloadssrc/t8015.o
+Done, base address: 0x1000002a0
+ XXD    payloads/lz4dec.bin
+ XXD    payloads/s8000.bin
+ XXD    payloads/s8001.bin
+ XXD    payloads/s8003.bin
+ XXD    payloads/t7000.bin
+ XXD    payloads/t8010.bin
+ XXD    payloads/t8011.bin
+ XXD    payloads/t8015.bin
+ CC     openra1n
+openra1n.c: In function 'openFile':
+openra1n.c:1496:5: warning: ignoring return value of 'fread' declared with attribute 'warn_unused_result' [-Wunused-result]
+ 1496 |     fread(*out_buf, 1, *out_len, fp);
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+strip openra1n

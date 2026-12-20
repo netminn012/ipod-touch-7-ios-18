@@ -1,0 +1,141 @@
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+gmake -C newlib all
+gmake[1]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib'
+gmake -C build all
+gmake[2]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+gmake "AR_FLAGS=rc" "CC_FOR_BUILD=gcc" "CFLAGS=--target=arm64-apple-ios12.0 -std=gnu17 -Wall -Os -flto -moutline -ffreestanding -nostdlibinc -fno-blocks -U__nonnull -D_LDBL_EQ_DBL -DABORT_PROVIDED -DGETREENT_PROVIDED -DREENTRANT_SYSCALLS_PROVIDED -D__DYNAMIC_REENT__  " "CCASFLAGS=--target=arm64-apple-ios12.0 -std=gnu17 -Wall -Os -flto -moutline -ffreestanding -nostdlibinc -fno-blocks -U__nonnull -D_LDBL_EQ_DBL -DABORT_PROVIDED -DGETREENT_PROVIDED -DREENTRANT_SYSCALLS_PROVIDED -D__DYNAMIC_REENT__  " "CFLAGS_FOR_BUILD=" "CFLAGS_FOR_TARGET=" "INSTALL=/usr/bin/install -c" "LDFLAGS=" "LIBCFLAGS=" "LIBCFLAGS_FOR_TARGET=" "MAKE=gmake" "MAKEINFO=/bin/bash /home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/src/missing --run makeinfo " "PICFLAG=" "PICFLAG_FOR_TARGET=" "SHELL=/bin/bash" "EXPECT=`if test -f ./../expect/expect; then echo ./../expect/expect; else echo expect; fi`" "RUNTEST=`if test -f ../src/newlib/../dejagnu/runtest; then echo ../src/newlib/../dejagnu/runtest; else echo runtest; fi`" "RUNTESTFLAGS=" "exec_prefix=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib" "infodir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/share/info" "libdir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/lib" "prefix=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib" "tooldir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/aarch64-none-darwin" "top_toollibdir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/aarch64-none-darwin/lib" "AR=/usr/lib/llvm-23/bin/llvm-ar" "AS=as" "CC=/usr/lib/llvm-23/bin/clang -I/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/targ-include -I/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/src/newlib/libc/include" "LD=" "LIBCFLAGS=" "NM=" "PICFLAG=" "RANLIB=/usr/lib/llvm-23/bin/llvm-ranlib" "DESTDIR=" all-recursive
+gmake[3]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+true "AR_FLAGS=rc" "CC_FOR_BUILD=gcc" "CFLAGS=--target=arm64-apple-ios12.0 -std=gnu17 -Wall -Os -flto -moutline -ffreestanding -nostdlibinc -fno-blocks -U__nonnull -D_LDBL_EQ_DBL -DABORT_PROVIDED -DGETREENT_PROVIDED -DREENTRANT_SYSCALLS_PROVIDED -D__DYNAMIC_REENT__  " "CCASFLAGS=--target=arm64-apple-ios12.0 -std=gnu17 -Wall -Os -flto -moutline -ffreestanding -nostdlibinc -fno-blocks -U__nonnull -D_LDBL_EQ_DBL -DABORT_PROVIDED -DGETREENT_PROVIDED -DREENTRANT_SYSCALLS_PROVIDED -D__DYNAMIC_REENT__  " "CFLAGS_FOR_BUILD=" "CFLAGS_FOR_TARGET=" "INSTALL=/usr/bin/install -c" "LDFLAGS=" "LIBCFLAGS=" "LIBCFLAGS_FOR_TARGET=" "MAKE=gmake" "MAKEINFO=/bin/bash /home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/src/missing --run makeinfo  " "PICFLAG=" "PICFLAG_FOR_TARGET=" "SHELL=/bin/bash" "EXPECT=expect" "RUNTEST=runtest" "RUNTESTFLAGS=" "exec_prefix=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib" "infodir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/share/info" "libdir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/lib" "prefix=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib" "tooldir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/aarch64-none-darwin" "top_toollibdir=/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/aarch64-none-darwin/lib" "AR=/usr/lib/llvm-23/bin/llvm-ar" "AS=as" "CC=/usr/lib/llvm-23/bin/clang -I/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/targ-include -I/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/src/newlib/libc/include" "LD=" "LIBCFLAGS=" "NM=" "PICFLAG=" "RANLIB=/usr/lib/llvm-23/bin/llvm-ranlib" "DESTDIR=" DO=all multi-do # gmake
+Making all in libc
+gmake[4]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc'
+Making all in argz
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/argz'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/argz'
+Making all in stdlib
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/stdlib'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/stdlib'
+Making all in ctype
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/ctype'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/ctype'
+Making all in search
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/search'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/search'
+Making all in stdio
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/stdio'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/stdio'
+Making all in string
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/string'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/string'
+Making all in signal
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/signal'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/signal'
+Making all in time
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/time'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/time'
+Making all in locale
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/locale'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/locale'
+Making all in sys
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/sys'
+Making all in .
+gmake[6]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/sys'
+gmake[6]: Nothing to be done for 'all-am'.
+gmake[6]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/sys'
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/sys'
+Making all in reent
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/reent'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/reent'
+Making all in errno
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/errno'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/errno'
+Making all in misc
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/misc'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/misc'
+Making all in machine
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine'
+Making all in aarch64
+gmake[6]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine/aarch64'
+gmake[6]: Nothing to be done for 'all'.
+gmake[6]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine/aarch64'
+Making all in .
+gmake[6]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine'
+gmake[6]: Nothing to be done for 'all-am'.
+gmake[6]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine'
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/machine'
+Making all in syscalls
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/syscalls'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/syscalls'
+Making all in ssp
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/ssp'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc/ssp'
+Making all in .
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc'
+gmake[5]: Nothing to be done for 'all-am'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc'
+gmake[4]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libc'
+Making all in libm
+gmake[4]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm'
+Making all in math
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/math'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/math'
+Making all in common
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/common'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/common'
+Making all in complex
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/complex'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/complex'
+Making all in fenv
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/fenv'
+gmake[5]: Nothing to be done for 'all'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/fenv'
+Making all in machine
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine'
+Making all in aarch64
+gmake[6]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine/aarch64'
+gmake[6]: Nothing to be done for 'all'.
+gmake[6]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine/aarch64'
+Making all in .
+gmake[6]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine'
+gmake[6]: Nothing to be done for 'all-am'.
+gmake[6]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine'
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm/machine'
+gmake[5]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm'
+gmake[5]: Nothing to be done for 'all-am'.
+gmake[5]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm'
+gmake[4]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/libm'
+Making all in doc
+gmake[4]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/doc'
+gmake[4]: Nothing to be done for 'all'.
+gmake[4]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build/doc'
+Making all in .
+gmake[4]: Entering directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+gmake[4]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+gmake[3]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+gmake[2]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib/build'
+gmake[1]: Leaving directory '/home/hatch/workspace/ipod-touch7-ios18-port/tools/kpf-build/PongoOS-iOS15/newlib'
+clang -o build/checkra1n-kpf-pongo checkra1n/kpf/bindfs.c checkra1n/kpf/developer_mode.c checkra1n/kpf/dyld.c checkra1n/kpf/launch_constraints.c checkra1n/kpf/mach_port.c checkra1n/kpf/main.c checkra1n/kpf/nvram.c checkra1n/kpf/overlay.c checkra1n/kpf/persona.c checkra1n/kpf/ramdisk.c checkra1n/kpf/trustcache.c checkra1n/kpf/vfs.c checkra1n/kpf/vm_prot.c checkra1n/kpf/shellcode.S --target=arm64-apple-ios12.0 -std=gnu17 -Wall -Wstrict-prototypes -Werror=incompatible-function-pointer-types -flto -ffreestanding -nostdlibinc -fno-blocks -U__nonnull -DTARGET_OS_OSX=0 -DTARGET_OS_MACCATALYST=0 -D_GNU_SOURCE -D__DYNAMIC_REENT__ -DDER_TAG_SIZE=8 -Inewlib/aarch64-none-darwin/include -nostdlib -Wl,-dead_strip -Wl,-Z -fuse-ld='/usr/lib/llvm-23/bin/ld64.lld'  -DDEV_BUILD -O3 -fvisibility=hidden -Dglobl=private_extern -DCHECKRA1N_VERSION='"beta 0.12.4"' -Iinclude -Iapple-include -Isrc/kernel -Isrc/drivers -Isrc/lib  -Wl,-kext -Wl,-platform_version,ios,12.0,12.0 -Wl,-arch,arm64 -Wl,-e,_module_entry -Wl,-undefined,dynamic_lookup
+ld64.lld: warning: Option `-ios_version_min' is not yet implemented. Stay tuned...
+ld64.lld: warning: Option `-kext' is undocumented. Should lld implement it?
+strip -x build/checkra1n-kpf-pongo

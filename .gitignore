@@ -1,0 +1,22 @@
+# Apple firmware and extracted images (fetch from Apple, never commit)
+build/*
+!build/devicetree
+!build/tools
+!build/rootfs
+build/rootfs/*
+!build/rootfs/n112-jetsam
+# Upstream sources (reference the upstream repos instead)
+/tools/
+# Other people's repos cloned for reference
+/refs/
+# IPSW-derived data
+/data/
+# Build logs (keep only hash files)
+logs/*
+!logs/*.sha256
+/ipsw/
+*.dmg.aea
+*.ipsw
+.DS_Store
+__pycache__/
+*.pyc

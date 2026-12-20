@@ -1,0 +1,18 @@
+--- a/checkra1n/kpf/main.c
++++ b/checkra1n/kpf/main.c
+@@ -2641,8 +2641,14 @@
+     bool ipad6_ipados18 = false;
+ #if !defined(KPF_TEST)
+     char* model = dt_prop(gDeviceTree, "model", NULL);
++    // N112AP port: iPod touch 7 (iPod9,1, T8010) boots the same iPad 7
++    // iPadOS 18 kernelcache as the iPad 6, so it needs the exact same
++    // treatment as iPad7,1-7,6 here: the APFS graft root-hash bypass in
++    // kpf_apfs_patches() and the iOS 18 boot_args fixup below. Without
++    // this, neither is applied on iPod9,1 and the grafted Cryptex is
++    // rejected by the kernel.
+     if (gKernelVersion.darwinMajor == 24 &&
+-        (strcmp(model, "iPad7,1") == 0 || strcmp(model, "iPad7,2") == 0 || strcmp(model, "iPad7,3") == 0 || strcmp(model, "iPad7,4") == 0 || strcmp(model, "iPad7,5") == 0 || strcmp(model, "iPad7,6") == 0)) {
++        (strcmp(model, "iPad7,1") == 0 || strcmp(model, "iPad7,2") == 0 || strcmp(model, "iPad7,3") == 0 || strcmp(model, "iPad7,4") == 0 || strcmp(model, "iPad7,5") == 0 || strcmp(model, "iPad7,6") == 0 || strcmp(model, "iPod9,1") == 0)) {
+             ipad6_ipados18 = true;
+     }
+ 

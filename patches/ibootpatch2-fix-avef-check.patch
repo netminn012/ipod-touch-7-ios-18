@@ -1,0 +1,16 @@
+# iBootPatch2 (asdfugil, ipad6 branch) patch.c の find_avef チェックバグ修正
+# バグ: find_avef() の戻り値ではなく dtre を再チェックしていたため、AVE 文字列が
+#       見つからない場合に avef=0 のまま patch 処理へ進み、idata 先頭を書き換えて
+#       入力ファイルを破壊しうる (SOURCE_AUDIT.md §2.4)。
+# 行番号は raw ファイル基準 (patch.c 194行版)。適用: patch -p1 < 本ファイル
+--- a/patch.c
++++ b/patch.c
+@@ -130,7 +130,7 @@
+         LOG("%016" PRIx64 "[%016" PRIx64 "]: dtre", dtre + iboot_base, dtre);
+ 
+         uint64_t avef = find_avef(iboot_base, idata, isize);
+-        if(!dtre) {
++        if(!avef) {
+             ERR("Failed to find AVE firmware string");
+             goto end;
+         }
