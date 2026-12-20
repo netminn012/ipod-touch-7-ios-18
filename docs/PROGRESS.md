@@ -48,6 +48,12 @@ amy-and-nicole による iPhone 7 への iOS 18 移植の方法を、N112 に当
 
 `kc_tool` は作者の非公開・自作ツールで、公開リポジトリのどこにもソース・バイナリは無いことが分かりました。入手経路は作者への問い合わせか、自前での同等ツール構築の二択です。自前構築の出発点は `tools/iphonese-ios16/patchsrc/kextport.c` です。**2026-12-20 に prebuilt と純正 kernelcache の kext 差分を取りました。kc_tool の注入は 13 件のみで削除は 0 件（純粋に加算のみ）。表示ドライバ 2 件（ApplePinotLCD、AppleChestnutDisplayPMU）が含まれており、N112 で表示を出すには同じ 2 件の注入が必要になります。** 詳しくは `docs/kc-tool-investigation.md` を見てください。
 
+### kc_tool 自前版（kctool）の構築と検証
+
+作者への問い合わせはせず、自前で同等ツールを作りました（`tools/kc-tool/kctool.c`、2028 行）。kextport.c を土台に、対象リストを N 件に一般化し、W1 の実測方式（新規セグメント `extra 0`＋`scratch` を旧 `__PRELINK_INFO` 位置に挿入し、`__PRELINK_INFO` を後ろへ移動して拡張）で注入します。ドナーは iPhone 7 の 17 ポート kernelcache（kc17、Darwin 23.6.0＝17.7 ベース）で、13 件はバージョンまで prebuilt と全件一致することを確認済みです。
+
+検証 A（13 件注入）は bundle ID 集合が prebuilt の 241 件と完全一致し、検証 B（N112 用 10 件注入）は 238 件（228＋10）になりました。**ただし機能的には未完成です。** クロスバージョン fixup で解けないポインタが A で 192 件、B で 53 件残り、診断モードでは 0 置換のためそのままでは動作しません。クリーンモードでは最初の未解決ポインタで abort します。17.7→18.7 でコード自体が変わりすぎており、窓照合も関数レベル照合も半分ほどしか解けませんでした。不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）は供給源が N112 15.8.8 のみで未注入です。なお、検証の過程で出力の `__PRELINK_INFO.__info` セクションが旧アドレスを指したままになる不具合が見つかり、修正済みです（`ipsw kernel kexts` で 241 件／238 件を返すことを確認）。詳しくは `docs/kc-tool-equivalent.md` を見てください。
+
 ### KPF パッチの適合性
 
 純正 18.7.12 kernelcache に対して静的に確認しました。KPF が探す kext 3 件（APFS、sandbox、AppleMobileFileIntegrity）はいずれも存在し、`ipad6_ipados18` ゲートは Darwin 24 とモデル名で判定され、iPod9,1 パッチにより N112 でも真になります。APFS 用のアンカー文字列も存在し、ビルド済み KPF に `iPod9,1` が含まれていることも確認済みです。ただし maskmatch の命令パターンは静的には検証できないため、真の適合確認はブート時のみです。詳しくは `docs/kc-tool-investigation.md` の KPF 節を見てください。
@@ -78,4 +84,4 @@ RD17 の `bk_files` ハードゲートを精読しました。数えるのはア
 
 ## 未解決・未着手
 
-残っている課題は README の Todo を見てください。大きなものは、**pinot / chestnut ドライバの注入（供給源は 17 ポートの kext 等。15.8.8 kext の直接流用は危険）**、kc_tool の入手（作者への問い合わせか自前構築）、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、dt_add 移植結果の v2 ドラフトへのマージ（判断待ち）、e-apfs と RD17 分割の判断、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正は 2026-12-20 に完了しました。
+残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、dt_add 移植結果の v2 ドラフトへのマージ（判断待ち）、e-apfs と RD17 分割の判断、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。

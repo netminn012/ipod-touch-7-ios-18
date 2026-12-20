@@ -1,0 +1,13 @@
+com.apple.audio.IOBorealisOwl
+com.apple.driver.AppleAD81006
+com.apple.driver.AppleC26Charger
+com.apple.driver.AppleCS35L26Amp
+com.apple.driver.AppleCS42L71Audio
+com.apple.driver.AppleChestnutDisplayPMU
+com.apple.driver.AppleD2333PMU
+com.apple.driver.AppleHIDTransportUART
+com.apple.driver.AppleMaggieARCAudio
+com.apple.driver.ApplePinotLCD
+com.apple.driver.AppleProxDriver
+com.apple.driver.AppleSN2400Charger
+com.apple.driver.AppleVirtualMCA

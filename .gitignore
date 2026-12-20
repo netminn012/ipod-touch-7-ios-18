@@ -6,7 +6,9 @@ build/*
 build/rootfs/*
 !build/rootfs/n112-jetsam
 # Upstream sources (reference the upstream repos instead)
-/tools/
+# Exception: our own kc_tool equivalent lives in tools/kc-tool/
+/tools/*
+!/tools/kc-tool
 # Other people's repos cloned for reference
 /refs/
 # IPSW-derived data

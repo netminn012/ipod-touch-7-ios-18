@@ -68,7 +68,7 @@
 ## prebuilt と純正 kernelcache の kext 差分（2026-12-20 実測）
 
 - 純正：iPad 7 18.7.12 `kernelcache.release.ipad7c`（`build/kernelcache/kernelcache.decompressed`、48,562,204 B）。Darwin 24.6.0、xnu-11417.140.69.706.66、RELEASE_ARM64_T8010。kext 228 件（bundle ID は 227 件が一意）。
-- prebuilt：`refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p`（Intel 用）を展開したもの（51,085,312 B）。Darwin 24.6.0、同じ xnu ビルド。kext 240 件が一意。
+- prebuilt：`refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p`（Intel 用）を展開したもの（51,085,312 B）。Darwin 24.6.0、同じ xnu ビルド。kext 241 件が一意（2026-12-20 訂正：240 件は誤り。228＋13、削除 0）。
 - kc_tool が注入した kext は **13 件のみで、削除は 0 件**。純粋に加算のみで、既存 kext の置き換えは無い：
   1. `com.apple.audio.IOBorealisOwl`
   2. `com.apple.driver.AppleAD81006`
