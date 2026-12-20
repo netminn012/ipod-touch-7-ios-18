@@ -160,8 +160,12 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 
 ### 4. その他
 
-- `tools/kc-tool/` は `.gitignore` の `/tools/` により git 管理外。コミットするには `git add -f` か `.gitignore` への例外（例：`!/tools/kc-tool/`）が必要。本タスクでは `.gitignore` を変更していない（親の判断に委ねる）。
+- `tools/kc-tool/` は `.gitignore` の `/tools/` により git 管理外だった。コミットのため `.gitignore` を変更し、`/tools/*`＋`!/tools/kc-tool` で kctool だけ管理対象にした（コミット cdc4bd4）。
 - VM 入れ替えで `/tmp` が全消去された（2026-12-20 ~10:06 JST）。作業ファイルは `~/workspace/ipod-touch7-ios18-port/build/scratch/`（gitignore 済み）に移してある。prebuilt の展開物は `build/scratch/prebuilt.im4p.decompressed` に再作成済み（測定用、コミット対象外）。
+
+## Antigravity レビュー
+
+2026-12-20 19:39 JST に `agy --dangerously-skip-permissions --mode plan`（読み取り専用）でレビューを試みたが、**429 RESOURCE_EXHAUSTED（Individual quota reached）で実行できず**。リセットは約 164 時間 40 分後（2026-12-27 頃）。再試行はしていない。クォータ回復後に、kctool の設計・検証 A／B の妥当性・未解決ポインタの原因分析・`__info` 修正についてレビューを受けること。
 
 ## 成果物一覧
 
