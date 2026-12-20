@@ -60,3 +60,7 @@
 - [docs/iphone7-ios18-adaptation.md](docs/iphone7-ios18-adaptation.md) — iPhone 7 手法の N112 適応計画
 - [docs/fakefs-xystem-design.md](docs/fakefs-xystem-design.md) — fakefs / Xystem 設計
 - [docs/display-investigation.md](docs/display-investigation.md) — 表示まわりの調査
+
+## ライセンス
+
+このリポジトリは MIT License です。詳細は [LICENSE](LICENSE) を見てください。
