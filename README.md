@@ -1,4 +1,4 @@
-# iPod touch 7 への iPadOS 18 / iOS 18 移植 (N112AP, A10)
+# iPadOS 18.7.12 / iOS 18 port for iPod touch 7 (N112AP, A10)
 
 このプロジェクトは、iPod touch 7（第7世代）に iPadOS 18 を載せるためのものです。ドナーとなる iPad 7 の iPadOS 18.7.12 を使い、iPhone 7 への iOS 18 移植と同じ方法で移植します。最終的には iPadOS としてではなく、iOS として動作させることを目指します。
 
