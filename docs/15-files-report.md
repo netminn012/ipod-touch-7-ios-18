@@ -1,0 +1,319 @@
+# 15-files オーバーレイ抽出レポート — N112 iOS 15.8.8
+
+作成: 2026-12-28。Workstream 1 (Stage G item 4)。
+対象: iPod touch 7 (N112AP / iPod9,1) iOS 15.8.8 (19H422)。
+テンプレート: `refs/iphone-7-7p-ios-18/` の `run.tool` `get_files` パターン
+(`deps/15files`) と `build_overlay` の 15-files 使用箇所。N112 向けに適応。
+
+## 結論
+
+- **抽出済み: 10 グループ / 108 ファイル** (`build/15-files/files/`、8.2 MB)。
+  適用可能なグループの欠落は **0**。
+- **N/A: 3 グループ** — Haptics、Compass.app、キャリアバンドル。いずれも
+  N112 の 15.8.8 rootfs に存在しないか、ハードウェア的に不要（根拠は §2）。
+- **thermalmonitord: 再計算＋パッチ再構築が完了し、検証済み。**
+  N112AP ハッシュ `0xec58b0`。パッチ済み 18.7.12 thermalmonitord は
+  N112AP に対して CommonProduct へ到達することをスイッチツリーの
+  シミュレーションで確認（§3）。
+- **最大の未解決点: thermal plist に UPO 値が無い。** N112 の 15.8.8
+  `N112AP-Info.plist` には `UPOMitigationsThresholdWRa` /
+  `batteryParams` / ChemID が一切存在しない（§4 の未解決事項 1）。
+  iPhone 7 手法の「15 の UPO 値を Nicole テーブルの fallback に入れる」
+  工程には N112 の読み取り元が無い。
+
+## 1. ソースと抽出経路
+
+| 品目 | 値 |
+|---|---|
+| IPSW | `ipsw/iPodtouch_7_15.8.8_19H422_Restore.ipsw`、5,013,514,038 B |
+| IPSW SHA-256 | `922336ecf7a00f3f650694fcb40105932c51e6dab8f2a7720b62b3a5c1d12cc9`（2026-12-20 に ipsw.me 公表値と照合済み、再計算で一致） |
+| rootfs dmg (IPSW 内) | `098-68748-067.dmg`、4,813,157,696 B、SHA-256 `c51efcad93b69cd20c8860c847ebeab05c6ca59969e826bcab03a08443db7483` |
+| rootfs dmg の形式 | UDIF (koly)、GPT + Apple_APFS パーティション、**LZFSE 圧縮** (chunk type `0x80000007`、5,299 チャンク)。`ipsw disk dmg` では展開できず（空ファイル＋ `failed to open decrypted file`）、`ipsw disk apfs` は `file is not an APFS file` で弾かれる |
+| 展開方法 | 新規ツール `tools/dmg-extract/` (go-apfs `pkg/disk/dmg` を使用。`tools/apfs-extract/` と同じ Go 1.27.5 / go-apfs v1.0.37)。Apple_APFS パーティションを展開 |
+| 展開後 rootfs | `build/15-files/root15.dmg`、6,845,104,128 B ではなく実測 6.8 GB、SHA-256 `145544ac3966e4af693cf74f62f56e0c704d02cd1227e4c127a3e84850d616d4`、先頭 `4e585342` (NXSB、APFS として妥当) |
+| 全量ウォーク | `logs/root15-walk.txt`、322,586 パス |
+| 抽出ツール | `tools/apfs-extract/apfs-extract`（既存）。注意: ファイル指定の抽出は `<outdir>/<basename>/<basename>` の二重ネストになる癖があるため、抽出後に 8 件を一段繰り上げて修正済み（ProgressUI ロゴ 6 件、N112AP-Info.plist、baccus-2-PlatformConfig.plist）。ディレクトリ指定の抽出は正しい |
+| 抽出先 | `build/15-files/files/`（rootfs 相対パスを維持。`build/rootfs/extracted/` の慣習に倣った） |
+| SHA-256 マニフェスト | `logs/15-files.sha256`（108 件） |
+
+`build/15-files/` には中間物として UDIF 原本 (`098-68748-067.dmg`、4.5 GB) と
+展開後 rootfs (`root15.dmg`、6.8 GB) も残してある。合計約 11.3 GB。
+オーバーレイのステージングが終われば削除可（再抽出は IPSW から可能）。
+
+## 2. インベントリ
+
+「15-files」は `run.tool` の抽出パターン＋ `build_overlay` の使用箇所を
+N112 に読み替えたもの。ファイル数は抽出後の実ファイル数。
+
+| # | グループ（15 側のパス） | 結果 | ファイル数 | 備考 |
+|---|---|---|---|---|
+| 1 | `usr/share/firmware/multitouch/` | 抽出済み | 1 | `N112.mtprops` のみ。iPhone 7 のような複数ファームウェア群ではなく単一の props ファイル |
+| 2 | `usr/share/firmware/wifi/C-43452__s-A3/` | 抽出済み | 5 | **BCM4345**。`baccus-2.trx` / `.clmb` / `.txcb` + `P-baccus-2_M-COR2_V-u__m-1.5.txt` / `m-1.7.txt`。フォルダ名は `C-43452__s-A3`（`C-4345` ではない）。`.txt` は NVRAMRev 810655、sromrev 11、devid 0x47ab、boardtype 0x079e、boardflags 0x10001201 |
+| 3 | `usr/share/firmware/wifi/baccus-2-PlatformConfig.plist` | 抽出済み | 1 | wlan rx/tx ring size 256 等。18 側 dext の `PlatformConfig/iOS/` には ruddera/rudderb しか無いため、オーバーレイ時の配置先は未決定（§4 項番 2） |
+| 4 | `System/Library/PrivateFrameworks/CMCapture.framework/N112/AVCaptureSession.plist` | 抽出済み | 1 | カメラ 3 デバイス：背面 (position 1)、前面 (position 2)、オーディオ。背面 8MP フォーマット 3264×2448 あり。背面 `hasFlash: True` / `hasTorch: True` / `hasAutoFocus: True`（plist の記載通り。iPod touch 7 に LED フラッシュは無いとされるため、camfix 側で要確認。断定しない） |
+| 5 | `System/Library/PrivateFrameworks/CMCapture.framework/N112/CameraSetup.plist` | 抽出済み | 1 | センサーID：背面 `0x0229`、前面 `0x0190`（`DefaultSensorIDs` と `TuningParameters` の両方で一致）。iPhone 7 は背面 0x0303・前面 0x0314 だったので N112 値は別物。`TuningParameters` は PortTypeBack / PortTypeFront のみ（望遠なし） |
+| 6 | `Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/` | 抽出済み | 42 | バイナリ `VirtualAudio` + Info.plist + CodeResources + 39 言語の Localizable.strings |
+| 7 | `Library/Audio/Tunings/N112/` | 抽出済み | 49 | AU 8 件、VAD 11 件、VPV3 30 件。**Haptics サブディレクトリは存在しない**（§2 N/A 参照） |
+| 8 | `System/Library/ThermalMonitor/N112AP-Info.plist` | 抽出済み | 1 | §4 項番 1：UPO / batteryParams / ChemID を含まない。`contextualClampParams` は lowParamsBL / syntheticSOCType / cameraFloorGPU / cameraFloorCPU / lowNotificationLimits のみ |
+| 9 | `System/Library/PrivateFrameworks/ProgressUI.framework/apple-logo*~iphone.png` | 抽出済み | 6 | `apple-logo@2x`、`apple-logo-black@2x`、`apple-logo-n84@2x`、`apple-logo-black-n84@2x`、`apple-logo-1792-SRD@2x`、`apple-logo-black-1792-SRD@2x`（CgBI PNG、300×300 / 376×376）。7 Plus の @3x ロゴとは別物。N112 は @2x 1136×640 のためこの 6 件が該当 |
+| 10 | `Firmware/AOP/aopfw-n112aop.im4p` | 抽出済み | 1 | rootfs 由来ではなく **IPSW の Firmware/AOP/ から直接取得**（430,365 B）。iPhone 7 の `aopfw-t8010aop.im4p` に対応する N112 名義のファイル |
+| 11 | Haptics (`Tunings/N112/Haptics/hapticengineconfig.plist`) | **N/A** | 0 | `Tunings/N112/` に Haptics は無い（AU / VAD / VPV3 のみ、52 パスを全確認）。Taptic Engine 非搭載のため `haptics_fullstrength.py` の入力が存在しない。`run.tool` の haptics 工程は N112 では対象外 |
+| 12 | `Compass.app` | **N/A** | 0 | 15.8.8 N112 rootfs の全量走査で `Compass.app` は 0 件。`CompassCalibrationViewService.app` はあるが別物（サービスアプリ）。dmfix / Compass 工程は対象外 |
+| 13 | キャリアバンドル (`System/Library/Carrier Bundles/iPhone/`) | **N/A** | 0 | 15.8.8 N112 rootfs の全量走査で `Carrier Bundles` は 0 件。モデム無しのため bbspoof / CommCenter / ベースバンドリンクと合わせて不要（適応計画 §2 の不要表と一致） |
+| 14 | thermalmonitord（18 側バイナリのパッチ） | **完了** | — | 15-files ではないが本ワークストリームの所管。詳細は §3 |
+| — | 合計（抽出済みグループ 1–10） | — | **108** | 欠落 0、N/A 3 グループ |
+
+### Wi-Fi（BCM4345 vs ドナー BCM4355）— 重点確認
+
+- N112 の Wi-Fi チップは DT の `baccus-2`、ファームウェアは `C-43452__s-A3`
+  (`baccus-2.trx` 588,307 B)。`.txt` 2 件は `P-baccus-2_M-COR2_V-u__m-1.5` /
+  `m-1.7`（iPhone 7 の C0 フォルダが `P-<board>.txt` を持つ構造と同じ）。
+- 18 側（`build/rootfs/extracted/com.apple.DriverKit-AppleBCMWLAN.dext/`）の
+  Firmware は **`C-4355__s-C1` のみ**（ruddera / rudderb-NA / rudderb-R /
+  rudderb の `.trx` / `.clmb` / `.txcb` + `.txt`）。`baccus-2` を含むパスは
+  18 rootfs・Cryptex 全量走査で 0 件（Stage A の走査結果と一致）。
+- 18 dext の `PlatformConfig/iOS/` も ruddera / rudderb の 2 件のみ。
+- よって `run.tool` の Wi-Fi 工程どおり、18 dext の `Firmware/` 下に
+  `C-43452__s-A3` フォルダを丸ごと重ねる形になる。`wlan.factory=1` による
+  署名チェック回避も同じ。**18 の `AppleBCMWLAN` dext が `baccus-2`
+  (BCM4345) を認識するかは実機確認まで不明**（適応計画の未確認事項のまま）。
+
+### オーディオ — 重点確認
+
+- `VirtualAudio.plugin`（42 ファイル）と `Tunings/N112`（49 ファイル）は
+  揃っている。`Tunings` は N112 名義の AU / VAD / VPV3。
+- `run.tool` は Tunings の J171 / J172 を N112 へのシンボリックリンクにする
+  （DT spoof と対応）。オーバーレイ構築時に同じリンクを張ること。
+- Haptics が無いため、iPhone 7 の `haptics_fullstrength.py` 工程
+  （`DefaultWithFullStrength` 生成）は N112 では実行できないし不要
+  （Taptic Engine 非搭載）。`Library/Audio/Tunings/` 直下の Generic /
+  DialogueAnchorAnalyzer は 15-files の対象外（18 側にもある汎用物）。
+
+### 18 側から持ってくる物（15-files の対象外、参考）
+
+- EventTimingProfiles、ACTFramework の firebreak-Configuration.plist、
+  MessageProtection.plist、VirtualAudio.plist、fairplayd H2、SE 2 ファイルは
+  18 側由来のため本レポートの抽出対象外。パノラマ用の ACT 値は未決定
+  （§4 項番 3）。
+
+## 3. thermalmonitord — N112AP ハッシュ再計算とパッチ再構築
+
+### 3.1 ハッシュ関数の特定（実コードからの再導出）
+
+iPhone 7 用スクリプトのコメントはハッシュを
+「`h=c0; h*=c1; h+=c2; h*=c3; ...`」とだけ書いており、定数も N112 の値も
+無かった。18.7.12 の stock thermalmonitord を逆アセンブルして特定した。
+
+- ハッシュ計算は `sub_10002e9cc` 内、0x10002ee14–0x10002ee50
+  （`sysctlbyname("hw.model")` の直後、0x10002ea38–0x10002ea50）。
+  モデル文字列を `CFStringCreateWithCStringNoCopy` で CFString 化し、
+  1 文字ずつ `CFStringGetCharacterAtIndex` で読むループ：
+  - `h = 0`、`toggle = 1` で開始。
+  - 偶数番目の文字（0 起点）：`h = h + (int8)c`
+  - 奇数番目の文字：`h = h * (int8)c`
+  - 32 ビット wraparound（w レジスタ）。
+- スクリプト：`scripts/thermalmonitord_hash.py`。
+
+検証：このループは iPhone 7 スクリプトのコメントが挙げる 4 値をすべて再現する。
+
+| モデル | 計算値 | スクリプトのコメントの値 |
+|---|---|---|
+| D101AP | `0xca4090` | `0xca4090` |
+| D111AP | `0xca4fe0` | `0xca4fe0` |
+| D10AP | `0x35a84` | `0x35a84` |
+| D11AP | `0x35ac5` | `0x35ac5` |
+
+**N112AP のハッシュ = `0xec58b0`**（15,489,200）。
+参考：J171AP `0xdc41a0`、J172AP `0xe0bff0`、J120AP `0xd77850`、
+D20AP `0x36bc8`、D21AP `0x36c09`。
+
+### 3.2 スイッチツリーのシミュレーション
+
+`-[ThermalManager createNewProduct:]` (0x10001194c) は `[x0,#0x10]` に保存された
+ハッシュに対する二分探索ツリー。呼び出し元は `SaveProductString:`
+(0x100012864) で、ハッシュは §3.1 のループで計算されて渡される。
+ツリー全体をエミュレートするスクリプト：`scripts/thermalmonitord_switch_sim.py`
+（movz/movk/cmp/b.cond/b のみを解釈。stock と patched の両方で実行済み）。
+
+stock バイナリでの到達先：
+
+| モデル | ハッシュ | 到達先（stock） |
+|---|---|---|
+| D101AP / D111AP | 0xca4090 / 0xca4fe0 | DEFAULT（`0x10001280c`、復帰＝製品無し）。分岐命令は `0x100012108`（0xd0aa61 を比較するリーフ）— iPhone 7 スクリプトの記述と一致 |
+| D10AP / D11AP | 0x35a84 / 0x35ac5 | DEFAULT。分岐命令は `0x10001205c`（0x36d8f を比較するリーフ）— 同じく一致 |
+| J171AP | 0xdc41a0 | 自分の case ブロック `0x1000126a0`（`__got.class_tm1999e1...`、add #0x68） |
+| J172AP | 0xe0bff0 | 自分の case ブロック `0x10001273c`（add #0x1a8） |
+| J120AP | 0xd77850 | CASE ブロック `0x1000127e4`（`__got.class_tm2c22...`、add #0x90） |
+| **N112AP** | **0xec58b0** | **DEFAULT。分岐命令は `0x100011ca8`**（0xe9d810 を比較するリーフ。直前の比較は 0xe99850、`b.eq 0x100012610`） |
+
+N112AP のリーフ（0x100011c98–0x100011cb4）：
+
+```
+0x100011c98: b.eq  0x100012610          ; hash == 0xe99850 なら別ボードの case
+0x100011c9c: mov   w9, #0xd810
+0x100011ca0: movk  w9, #0xe9, lsl #16   ; w9 = 0xe9d810
+0x100011ca4: cmp   w8, w9
+0x100011ca8: b.ne  0x10001280c          ; != なら DEFAULT（製品無し）
+0x100011cac: adrp  x8, 0x100080000
+0x100011cb0: add   x8, x8, #0x98        ; __got.tm369e906e0930ab51a2b5dd8c680c4555
+0x100011cb4: b     0x1000127f8          ; hash == 0xe9d810 のボードの case
+```
+
+### 3.3 CASE リターゲットの検証（CommonProduct）
+
+iPhone 7 パッチは J120 の case ブロック（0x1000127e4）を、J171 のクラス
+`tm1999e1...` の superclass スロットへ向け直す。以下を実測で確認した：
+
+- `md5("J171") = 1999e121298b648399d013196e64b976` → クラス名
+  `tm1999e121298b648399d013196e64b976`。J171 の case ブロック
+  （0x1000126a0）が `__got` の 0x100080068 経由で指すクラスオブジェクトは
+  `0x10009d0c0`。
+- その superclass スロット `0x10009d0c8` が指すクラスは `CommonProduct`
+  （0x10009dc28、classlist 150 件を全走査して名前で確認）。
+- `md5("J120") = 2c2215485370d730a0de95e9234264e9` → CASE ブロックの元の
+  クラス `tm2c22...` は J120。パッチの `CASE = 0x1000127e4`、
+  `SUPER = 0x10009d0c8` は正しい。
+- N112 のリーフのフォールスルー先クラス `tm369e906e0930ab51a2b5dd8c680c4555`
+  は md5 がどの既知ボード（J171/J172/J120/N112/D10x/D11x/D20/D21）とも
+  一致しない別ボードの物。N112 のハッシュ（0xec58b0）は 0xe9d810 と
+  異なるためこのフォールスルーには入らず、パッチ対象は `b.ne` のみでよい。
+
+### 3.4 パッチ（新規スクリプト）
+
+スクリプト：`scripts/patch_thermalmonitord18_n112.py`
+（`refs/iphone-7-7p-ios-18/tools/thermalfix/patch_thermalmonitord18.py` を
+N112 用に拡張。CASE リターゲット 2 件＋iPhone 2 リーフは継承し、
+N112 リーフ 1 件を追加）。
+
+入力：`build/15-files/thermalmonitord/thermalmonitord.18-stock`
+（18.7.12 rootfs `build/rootfs/rootfs_dec/094-32804-046.dmg` の
+`/usr/libexec/thermalmonitord` から抽出。722,144 B、
+SHA-256 `e845a99d338d429fdbcae529d50199af26a87ec7403224f7a28bef42c1fd4364`）。
+
+出力：`build/15-files/thermalmonitord/thermalmonitord.18-n112-patched`
+（722,144 B、SHA-256 `cf1b896f02d0460d9a08688791563a211d90ed4cc7be7ee244ad549eee56ab0e`）。
+
+変更は 5 ワード（20 バイト）のみ。他のバイトは stock と完全一致（差分確認済み）：
+
+| VA | stock | patched | 意味 |
+|---|---|---|---|
+| 0x1000127e4 | `680300d0` (adrp x8, 0x100080000) | `480400f0` (adrp x8, 0x10009d000) | CASE ブロックを CommonProduct の superclass スロットへ |
+| 0x1000127e8 | `08410291` (add x8, x8, #0x90) | `08210391` (add x8, x8, #0xc8) | 同上（0x10009d0c8） |
+| 0x100012108 | `21380054` (b.ne DEFAULT) | `e1360054` (b.ne CASE) | D101AP/D111AP リーフ（iPhone 7 から継承） |
+| 0x10001205c | `813d0054` (b.ne DEFAULT) | `413c0054` (b.ne CASE) | D10AP/D11AP リーフ（iPhone 7 から継承） |
+| 0x100011ca8 | `215b0054` (b.ne DEFAULT) | `e1590054` (b.ne CASE) | **N112AP リーフ（新規）** |
+
+パッチ前の 4 命令の stock 値はスクリプト内の assert で照合済み
+（`tm1999e1...` 文字列の位置 0x636d2 も assert）。
+なお iPhone 7 スクリプトの stock assert 4 件は、今回抽出した
+18.7.12 thermalmonitord に対してもすべて一致した（スクリプトの前提が
+このバイナリで成り立つことを独立に確認）。
+
+### 3.5 パッチの検証結果
+
+patched バイナリでスイッチツリーを再シミュレーション：
+
+| モデル | 到達先（patched） |
+|---|---|
+| N112AP | **CASE `0x1000127e4`、add #0xc8 → x8 = 0x10009d0c8 = CommonProduct** |
+| D101AP / D111AP / D10AP / D11AP / D20AP / D21AP / J120AP | CASE `0x1000127e4`（同上。J120AP は stock では自分のクラスだったが、パッチ後は CommonProduct になる。iPhone 7 パッチと同じ副作用） |
+| J171AP | 自分の case `0x1000126a0`（不変） |
+| J172AP | 自分の case `0x10001273c`（不変） |
+
+patched バイナリの逆アセンブルでも確認：`0x1000127e4: adrp x8, 0x10009d000` /
+`add x8, x8, #0xc8` / `b 0x1000127f8`、`0x100011ca8: b.ne 0x1000127e4`。
+Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマンドを確認）。
+**ただしコード署名はパッチで無効化されている**（stock の署名は 5 ワードの
+変更で壊れる）。オーバーレイ組み込み時に ad hoc 再署名が必要
+（他のパッチ済み userland ファイルと同様）。署名までは本ワークストリーム
+では行っていない。
+
+## 4. 未解決事項（open items）
+
+1. **thermal の UPO 値が無い（最重要）。** N112 の 15.8.8
+   `N112AP-Info.plist` 全体を走査しても `UPOMitigationsThresholdWRa` /
+   `batteryParams` / ChemID は 0 件（`battery` という文字列自体が 2 件のみ）。
+   iPhone 7 手法は 15 の UPO 値（iPhone 7 は 333）を Nicole テーブルの
+   `batteryParams` fallback（`-1`）に書き込むが、N112 には読み取り元が無い。
+   さらに 18.7.12 の J171AP-Info.plist にも `contextualClampParams` は
+   空（`{}`）で UPO 文字列は存在しないため、18 側からの流用もできない。
+   決めること：fallback `-1`（＝ UPO 10000、実質 never）のままにするか、
+   別経路（実機のバッテリ ChemID 読み取り等）で値を得るか。Battery Health
+   表示に影響するがブートの生死には関わらない見込み。
+2. **Wi-Fi PlatformConfig の配置先。** 15 側の
+   `baccus-2-PlatformConfig.plist` は `usr/share/firmware/wifi/` 直下に
+   あるが、18 dext の PlatformConfig は
+   `PlatformConfig/iOS/<board>-PlatformConfig.plist` という配置。
+   オーバーレイ構築時に `C-43452__s-A3` とは別にこの plist を
+   dext の `PlatformConfig/iOS/` へ入れるか（入れるなら同名か
+   `baccus-2-PlatformConfig.plist` のままか）を決めること。
+   `wlan.factory=1` はブート引数に既定で入る前提（`run.tool` と同じ）。
+3. **パノラマの ACT 値。** `ACTFramework` の firebreak-Configuration.plist
+   は 18 の J171 の物を使う方針だが、N112 の 8MP に合わせる値は未決定。
+   iPhone 7 は ACTFrameWidth 4032 / Height 3024 / PanoramaMaxWidth 16382
+   （12MP）。N112 は 8MP（3264×2448）のため、幅・高さは 3264 / 2448 が
+   自然だが、PanoramaMaxWidth の 8MP 相当値は未調査。
+4. **カメラの `hasFlash: True`。** `AVCaptureSession.plist` の背面は
+   `hasFlash: True` / `hasTorch: True` と読める。iPod touch 7 の背面に
+   LED フラッシュは無いとされる。camfix / setup17 適用時にこのフラグが
+   どう扱われるか確認すること（plist の記載をそのまま報告する。断定しない）。
+5. **thermalmonitord の再署名。** §3.5 のとおり。オーバーレイ組み込み時に
+   ad hoc 再署名すること。`thermalmonitord.18-n112-patched` は未署名のまま
+   置いてある。
+6. **15-files 以外の 18 側オーバーレイ部品は本レポートの対象外。**
+   SE 2 ファイル、EventTimingProfiles、fairplayd H2、ModuleACM /
+   lockdownd パッチ等は別ワークストリーム（`docs/se2-overlay-list.md`
+   参照）。
+
+## 5. 主要ファイルとハッシュ
+
+| ファイル | SHA-256 |
+|---|---|
+| `ipsw/iPodtouch_7_15.8.8_19H422_Restore.ipsw` | `922336ecf7a00f3f650694fcb40105932c51e6dab8f2a7720b62b3a5c1d12cc9` |
+| `build/15-files/098-68748-067.dmg`（UDIF 原本） | `c51efcad93b69cd20c8860c847ebeab05c6ca59969e826bcab03a08443db7483` |
+| `build/15-files/root15.dmg`（展開後 APFS） | `145544ac3966e4af693cf74f62f56e0c704d02cd1227e4c127a3e84850d616d4` |
+| `build/15-files/files/Firmware/AOP/aopfw-n112aop.im4p` | `6b12821ec5b7321e2da94f06b105ac56afae5787ee85efafa9faa4127e633d83` |
+| `build/15-files/files/System/Library/ThermalMonitor/N112AP-Info.plist` | `6d05989d786f7350c3631b60be5e24497ea1f2fb7fab4c252eecb972f055afaa` |
+| `build/15-files/files/System/Library/PrivateFrameworks/CMCapture.framework/N112/AVCaptureSession.plist` | `763a33ed72007f9f7c34e05dc9e53a659a2c0c334d7344162360315a560fa227` |
+| `build/15-files/files/System/Library/PrivateFrameworks/CMCapture.framework/N112/CameraSetup.plist` | `682d71df9a98d75c564027147afd258b76c4dab544c883a1252b03ce6a4cd0df` |
+| `build/15-files/files/usr/share/firmware/wifi/C-43452__s-A3/baccus-2.trx` | `b6a61c801381cf717c70604c198da756036c4e62eb8bb9f96829954e0f4e01be` |
+| `build/15-files/files/usr/share/firmware/wifi/baccus-2-PlatformConfig.plist` | `5e94f7e5cdbbdd43111a416e066e1ccfa3d564d3d89c31b2aca992d329bb9ad3` |
+| `build/15-files/files/usr/share/firmware/multitouch/N112.mtprops` | `e599bb27ffd005ece0fbcdb6accab5aa23bc1a4765d81aa41ad2e4d1644f4e11` |
+| `build/15-files/files/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio` | `0fce41377965e295b8cd2daeadda323e6e2057f6f3d8cd4b119cc42d4a4cdf15` |
+| `build/15-files/thermalmonitord/thermalmonitord.18-stock` | `e845a99d338d429fdbcae529d50199af26a87ec7403224f7a28bef42c1fd4364` |
+| `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched` | `cf1b896f02d0460d9a08688791563a211d90ed4cc7be7ee244ad549eee56ab0e` |
+
+全 108 ファイルの SHA-256 は `logs/15-files.sha256`、イメージ 2 件は
+`logs/15-files-images.sha256`。検証用スクリプトは
+`scripts/thermalmonitord_hash.py`（ハッシュ再現）と
+`scripts/thermalmonitord_switch_sim.py`（スイッチツリーのエミュレーション。
+引数にバイナリのパスを取る。既定は patched）。
+パッチスクリプトは `scripts/patch_thermalmonitord18_n112.py`。
+UDIF 展開ツールは `tools/dmg-extract/`（`tools/dmg-extract/main.go`、
+`tools/dmg-extract/dmg-extract` バイナリ）。
+
+## 6. 作業ログ（再現用）
+
+1. IPSW から `098-68748-067.dmg` を展開（`unzip`）。UDIF / LZFSE 圧縮と判明。
+2. `tools/dmg-extract/` を新規作成（go-apfs `pkg/disk/dmg`）し、
+   Apple_APFS パーティションを `build/15-files/root15.dmg` に展開。
+   5,299 チャンク、6.8 GB、NXSB 確認。
+3. `tools/apfs-extract/apfs-extract -walk` で全量走査（322,586 パス、
+   `logs/root15-walk.txt`）。
+4. §2 の 10 グループを `build/15-files/files/` へ抽出（108 ファイル）。
+   AOP は IPSW の `Firmware/AOP/` から直接取得。
+5. 18 rootfs（`build/rootfs/rootfs_dec/094-32804-046.dmg`）から
+   `/usr/libexec/thermalmonitord` を抽出して stock とし、ハッシュ関数を
+   逆アセンブルで特定（§3.1）、4 既知値で検証、N112AP ハッシュを計算。
+6. スイッチツリーをエミュレーションし、N112AP の到達リーフ
+   （`0x100011ca8`）を特定。iPhone 4 機・J171/J172/J120 の到達先も
+   シミュレーションで確認し、ツリー解釈が iPhone 7 スクリプトの記述と
+   一致することを検証。
+7. CASE リターゲットの根拠（md5 と superclass）を ObjC メタデータから
+   実測で確認（§3.3）。
+8. `scripts/patch_thermalmonitord18_n112.py` でパッチを生成し、
+   5 ワード差分と patched シミュレーションで検証（§3.4–3.5）。
+
+触っていないもの：`build/devicetree/`、`docs/devicetree-report.md`、
+`docs/dt-add-port.md`、`docs/NEXT_STEPS.md`、`docs/PROGRESS.md`。
+コミット・プッシュは行っていない。

@@ -125,15 +125,17 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 ## 再圧縮・再パック（ステップ 5）
 
 - 純正 im4p の圧縮は **bvx2**（`img4tool -i` で確認。タスク文の「LZSS」は iOS 18 の kernelcache には使われていない）。
-- **bvx2＋im4p 作成は成功。**`img4tool -c <out.im4p> -t krnl --compression bvx2 <raw>` で作成し、`img4` で展開して `cmp` した結果、A・B とも**ラウンドトリップでバイト同一**。
+- **bvx2＋im4p 作成は成功（旧ビルド）。**`img4tool -c <out.im4p> -t krnl --compression bvx2 <raw>` で作成し、`img4` で展開して `cmp` した結果、A・B とも**ラウンドトリップでバイト同一**。
   - `build/scratch/verify-a.im4p`（17,505,058 B）、`build/scratch/verify-b.im4p`（17,355,925 B）。
   - 注意：desc は `Image created by img4tool` になる（純正は `KernelCacheBuilder_release-2931.140.3`）。署名（im4m）は無いため、この im4p をそのまま実機に使うことはできない（別途署名が必要）。
-- **LZSS は失敗。**同ビルドの img4tool は `unknown compression=lzss` で拒否する。LZSS 圧縮器がこの環境のツールに無いため、LZSS での再パックは未達成。ただし純正形式が bvx2 であるため、実用上の再パックは bvx2 で足りている。
+- **LZSS は引数文字列の誤りだった。訂正（2026-12-28）：正しい圧縮名は `complzss` で、`img4tool --compression complzss` により有効な im4p を作成でき、ラウンドトリップでバイト完全一致を確認した**（`build/scratch/verify-a4.im4p` 23,686,580 B、SHA-256 `784c7d54…`、`verify-b4.im4p` 23,490,399 B、SHA-256 `0eda4a2e…`）。**現行の img4tool ビルドには bvx2 が無く、bvx2 での再パックは現環境では不可。**旧 `verify-a.im4p` / `verify-b.im4p` は別ビルド製。詳細は `docs/kctool-fixup-report.md`。
 - 再パックの成否は検証 A／B を止めていない（上記のとおり A／B は thin のまま `build/kernelcache/` にある）。
 
 ## 残るブロッカー（正直な記録）
 
 ### 1. クロスバージョン fixup の未解決ポインタ（最大のブロッカー）
+
+**更新（2026-12-28、詳細は `docs/kctool-fixup-report.md`）：vtable アライメントの二相化（フェーズ1で `match_vtable` を無効化して失敗を defer し、フェーズ2でバインディングキャッシュ完成後に全件リトライ）により、検証 A は 192 件→102 件（310 行→126 行、90 値・184 スロット解決）、検証 B は 53 件→42 件（71 行→58 行、11 値・13 スロット解決）に改善。C 実装は Python v5 プロトタイプと完全一致（90 値すべて解決、0 漏れ、0 余分）。`__DATA_CONST` の相対オフセット ground truth と 92/92 一致。bigram＋サイズ＋プロローグの関数マッチングは 138 件中 24 正解・114 誤りのため C 実装せず。クリーンモード（`KCTOOL_ALLOW_UNRESOLVED` なし）は依然として出力拒否（exit 1）。残り 102 値（A）の内訳：dep データに一切現れないコード 28、整合するアラインなし 44、データ DC 18、ゼロ領域 DATA 12（AppleARMPlatform 11＋AppleDialogPMU 1）。**
 
 検証 A で **192 件の一意なポインタ（310 行）が未解決**、検証 B で **53 件（71 行）**。いずれも `KCTOOL_ALLOW_UNRESOLVED=1` で 0 置換されているため、出力 kernelcache は機能的に無効。
 
@@ -150,13 +152,17 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 
 現状の到達点：`match_function`（C ツール内）で検証 A では 15 件の binding を追加で解決（検証 B では 6 件）。残り 192 件は上記の方法では解けず、**汎用のクロスバージョン fixup としては未完成**。次の手としては、vtable アライメントの C への移植（19 件分）と、依存 kext の関数対応付けの強化（bigram＋サイズ＋プロローグの複合スコア）が考えられるが、いずれも全件解決の保証はない。
 
+**更新（2026-12-28）：vtable アライメントの二相化を C に実装し、検証 A は 102 件、検証 B は 42 件まで減った（上記参照）。ただし 102/42 件が残り、クリーンモードは出力拒否のため、依然としてブート可能な kernelcache は作れていない。**
+
 ### 2. 署名なし
 
-再パックした im4p には im4m（署名）が無い。実機利用には別途署名・復元手順が必要（本タスクの範囲外、実機操作禁止）。
+再パックした im4p には im4m（署名）が無い。実機利用には別途署名・復元手順が必要（本タスクの範囲外、実機操作禁止）。**更新（2026-12-28）：署名 im4p は VM では作れないことを確認。`img4tool -s/--shsh` は既存 SHSH の添付のみで署名はしない。起動経路は checkm8＋PongoOS バイパス＋自機 IM4M でのインストール時ラップ（デバイスなしでは未検証）。**
 
 ### 3. 不足 3 件＋AppleIDV（N112）
 
 上記のとおり。CS42L81Audio、CS35L19Amp、MultitouchSPIN102 は供給源が N112 15.8.8 のみ。AppleIDV は要否未確定。
+
+**更新（2026-12-28、決定）：3 kext は供給しない。15.8.8（Darwin 21.6.0）からのみ存在を確認、kc17 には不在。Darwin 21 バイナリを Darwin 24 kernelcache へ移植するのはプロジェクトのルールに反し、防御可能な供給源がないため。結果：音声コーデック／スピーカーアンプなし（音声入出力なし）、タッチなし。表示・PMU・充電・ハプティクス・近接はあるため SpringBoard／SSH 到達は plausible だが、携帯機としては使用不能。**
 
 ### 4. その他
 
@@ -169,10 +175,11 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 
 ## 成果物一覧
 
-- `tools/kc-tool/kctool.c`（2028 行）、`targets-13.txt`、`targets-n112.txt`
+- `tools/kc-tool/kctool.c`（2,448 行、2026-12-28 の二相化 fixup 反映、`-Werror` でクリーンビルド）、`targets-13.txt`、`targets-n112.txt`
 - `build/kernelcache/kernelcache.verify-a`（13 件、241 kext、thin）
 - `build/kernelcache/kernelcache.verify-b`（N112 用 10 件、238 kext、thin）
-- `build/scratch/verify-a.im4p` / `verify-b.im4p`（bvx2、ラウンドトリップ同一）
+- `build/scratch/verify-a.im4p` / `verify-b.im4p`（bvx2、ラウンドトリップ同一、旧ビルド製）
+- `build/scratch/verify-a4.im4p` / `verify-b4.im4p`（2026-12-28、二相化 fixup 反映、complzss、ラウンドトリップ同一。ただし未解決 fixup 残存のため診断モード出力でありブート不可）
 - `build/scratch/` 内の作業ファイル：`kctool` バイナリ、`kc17.im4p` / `kc17.im4p.decompressed`、`prebuilt.im4p.decompressed`、`runA.log` / `runB.log`、各種分析スクリプト（`ground_truth.py`、`vtable_proto.py` 他）、`__info` 修正後の再実行ログ `runA2.log` / `runB2.log`・`ipsw-a2.log` / `ipsw-b2.log`、点検用スクリプト `dump_segs.py` / `check_syms.py`
 - 本ドキュメント `docs/kc-tool-equivalent.md`
 

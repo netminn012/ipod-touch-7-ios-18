@@ -532,6 +532,9 @@ static struct dependency *dependency_for(uint64_t value) {
 }
 static struct { uint64_t src,dst; } bindings[4096];
 static unsigned nbindings;
+/* Vtable alignment only runs in phase 2, when the bindings cache is
+ * complete (see vt_anchor); set by retry_deferred(). */
+static bool g_vtable_enabled = false;
 static uint32_t u32(const void *p) { uint32_t v; memcpy(&v,p,4); return v; }
 static uint64_t u64(const void *p) { uint64_t v; memcpy(&v,p,8); return v; }
 static int64_t sx(uint64_t v,unsigned b) { return (int64_t)(v^(1ULL<<(b-1)))-(int64_t)(1ULL<<(b-1)); }
@@ -845,6 +848,239 @@ static void check_vtable(struct kernel *src,struct kernel *dst,uint64_t a,uint64
                 (unsigned long long)a,(unsigned long long)b,nx,ny,hits,resolvable);
 }
 
+/* ---- vtable-alignment resolver (match_vtable) ----
+ * Cross-version fixup for pointers that no exact method resolves: a dep
+ * function (or a dep data-table entry) that only ever appears as a slot in
+ * the dep's own __DATA_CONST/__DATA pointer tables (C++ vtables and similar
+ * tables of kernel pointers). The table is identified in BOTH kernels by
+ * runs of kernel pointers (words with the top 24 bits set, allowing up to
+ * two consecutive zero words inside a run, minimum 8 words). Slots whose
+ * values resolve by identity (bindings cache, exported symbol, exact code
+ * window) are anchors; the dst run holding the anchor dst values in
+ * increasing order gives the mapping, by interpolation between the nearest
+ * anchors before/after the pointer's position, requiring the anchor gap to
+ * be identical on both sides. Every candidate alignment across all runs
+ * must agree on one dst value, otherwise the pointer stays unresolved:
+ * a guess here would be a silently wrong vtable slot. Two cases:
+ *  - the value IS a slot in a src run (code pointer): the answer is the dst
+ *    run's slot VALUE at the interpolated index;
+ *  - the value is an ADDRESS inside a src run (data-table entry): the
+ *    answer is the dst run's ADDRESS at the interpolated index.
+ * Verified against the prebuilt kc18 kernelcache (ground truth): the
+ * Python prototype of this exact method resolved 90 of the 192 unresolved
+ * pointers in verification A with 0 wrong (87 directly verified, 3 with no
+ * available truth). A looser "global interpolation" variant resolved 109
+ * but got 5 wrong, so it is deliberately NOT implemented here. */
+struct vt_run {
+    uint64_t vmaddr;
+    uint32_t count;      /* words, including zero words inside the run */
+    uint64_t *slots;     /* the words themselves */
+    uint64_t *anchors;   /* per-slot resolved dst value, 0 if unresolvable */
+    bool anchors_built;
+    /* First-occurrence index of each slot value in this run, open addressing. */
+    uint64_t *idx_keys;
+    int32_t *idx_vals;
+    uint32_t idx_cap;
+    bool idx_built;
+};
+struct vt_runset { struct vt_run *runs; unsigned n, cap; };
+static struct vt_runset g_vt_runs[2][MAX_DEPS];
+static bool g_vt_built[2][MAX_DEPS];
+
+static bool vt_is_ptr(uint64_t v) { return v != 0 && (v >> 40) == 0xffffff; }
+
+static void vt_add_run(struct vt_runset *set, uint64_t vmaddr, const uint64_t *words, uint32_t count) {
+    if (set->n == set->cap) {
+        set->cap = set->cap ? set->cap * 2 : 16;
+        set->runs = realloc(set->runs, set->cap * sizeof(*set->runs));
+    }
+    struct vt_run *r = &set->runs[set->n++];
+    r->vmaddr = vmaddr;
+    r->count = count;
+    r->slots = malloc(count * sizeof(uint64_t));
+    memcpy(r->slots, words, count * sizeof(uint64_t));
+    r->anchors = NULL;
+    r->anchors_built = false;
+    r->idx_keys = NULL;
+    r->idx_vals = NULL;
+    r->idx_cap = 0;
+    r->idx_built = false;
+}
+
+static void build_vt_runs(struct kernel *k, struct dependency *dep, int which) {
+    unsigned di = (unsigned)(dep - dependencies);
+    if (di >= MAX_DEPS || g_vt_built[which][di]) return;
+    g_vt_built[which][di] = true;
+    struct vt_runset *set = &g_vt_runs[which][di];
+    struct kext_info *img = &dep->image[which];
+    for (int s = 0; s < img->nseg; s++) {
+        struct seg_info *seg = &img->segs[s];
+        if (strcmp(seg->name, "__DATA_CONST") && strcmp(seg->name, "__DATA")) continue;
+        int64_t fo = vm_to_fileoff(k, seg->vmaddr);
+        if (fo < 0 || seg->filesize < 64) continue;
+        uint32_t nwords = (uint32_t)(seg->filesize / 8);
+        uint64_t *words = malloc(nwords * sizeof(uint64_t));
+        memcpy(words, k->data + fo, nwords * sizeof(uint64_t));
+        uint32_t start = 0;
+        bool in_run = false;
+        unsigned zeros = 0;
+        for (uint32_t i = 0; i <= nwords; i++) {
+            bool ptr = i < nwords && vt_is_ptr(words[i]);
+            bool zero = i < nwords && words[i] == 0;
+            if (ptr) {
+                if (!in_run) { start = i; in_run = true; }
+                zeros = 0;
+            } else if (zero && in_run && zeros < 2) {
+                zeros++;
+            } else {
+                if (in_run && i - start >= 8)
+                    vt_add_run(set, seg->vmaddr + (uint64_t)start * 8, words + start, i - start);
+                in_run = false;
+                zeros = 0;
+            }
+        }
+        free(words);
+    }
+}
+
+/* Resolve one table slot value by identity only, from bindings already
+ * established during normal processing. Deliberately NOT named_symbol /
+ * match_code here: fresh resolutions of the other ~190 slots in a table
+ * are mostly generic kernel functions that occur in many tables, and they
+ * make every repetitive dst table "match", which produces conflicting
+ * candidates (measured: the Python prototype with the full binding set
+ * resolves 90/192 with 0 wrong; adding fresh named-symbol anchors drops
+ * it to 35 correct / 8 wrong). The sparse, specific anchor set is what
+ * makes the alignment work, so match_vtable only runs in phase 2, after
+ * the bindings cache is complete (see g_vtable_enabled). */
+static uint64_t vt_anchor(struct kernel *src, struct kernel *dst, uint64_t value) {
+    (void)src; (void)dst;
+    if (!value) return 0;
+    for (unsigned i = 0; i < nbindings; i++)
+        if (bindings[i].src == value) return bindings[i].dst;
+    return 0;
+}
+
+static void vt_build_anchors(struct kernel *src, struct kernel *dst, struct vt_run *r) {
+    if (r->anchors_built) return;
+    r->anchors_built = true;
+    r->anchors = calloc(r->count, sizeof(uint64_t));
+    for (uint32_t i = 0; i < r->count; i++)
+        r->anchors[i] = vt_anchor(src, dst, r->slots[i]);
+}
+
+/* Local 64-bit hash (hash_u32 is defined later in the file). */
+static uint32_t vt_hash64(uint64_t x) {
+    uint32_t h = (uint32_t)(x >> 32) ^ (uint32_t)x;
+    h ^= h >> 16; h *= 0x7feb352dU; h ^= h >> 15; h *= 0x846ca68bU; h ^= h >> 16;
+    return h;
+}
+
+static int vt_find_in_run(struct vt_run *r, uint64_t v) {
+    if (!r->idx_built) {
+        r->idx_built = true;
+        uint32_t cap = 16;
+        while (cap < r->count * 2) cap <<= 1;
+        r->idx_cap = cap;
+        r->idx_keys = calloc(cap, sizeof(uint64_t));
+        r->idx_vals = malloc(cap * sizeof(int32_t));
+        for (uint32_t k = 0; k < cap; k++) r->idx_vals[k] = -1;
+        for (uint32_t i = 0; i < r->count; i++) {
+            uint64_t w = r->slots[i];
+            if (!w) continue;
+            uint32_t h = vt_hash64(w) & (cap - 1);
+            while (r->idx_vals[h] >= 0) {
+                if (r->idx_keys[h] == w) break;
+                h = (h + 1) & (cap - 1);
+            }
+            if (r->idx_vals[h] < 0) { r->idx_keys[h] = w; r->idx_vals[h] = (int32_t)i; }
+        }
+    }
+    if (!v) return -1;
+    uint32_t h = vt_hash64(v) & (r->idx_cap - 1);
+    while (r->idx_vals[h] >= 0) {
+        if (r->idx_keys[h] == v) return r->idx_vals[h];
+        h = (h + 1) & (r->idx_cap - 1);
+    }
+    return -1;
+}
+
+static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct dependency *dep, uint64_t value) {
+    if (!dep) return 0;
+    unsigned di = (unsigned)(dep - dependencies);
+    if (di >= MAX_DEPS) return 0;
+    build_vt_runs(src, dep, 0);
+    build_vt_runs(dst, dep, 1);
+    struct vt_runset *ss = &g_vt_runs[0][di], *ds = &g_vt_runs[1][di];
+    uint64_t cand = 0;
+    bool have = false, conflict = false;
+    for (unsigned ri = 0; ri < ss->n; ri++) {
+        struct vt_run *sr = &ss->runs[ri];
+        long pos = -1;
+        bool as_value = false;
+        int at = vt_find_in_run(sr, value);
+        if (at >= 0) { pos = at; as_value = true; }
+        else if (value >= sr->vmaddr && value < sr->vmaddr + (uint64_t)sr->count * 8 &&
+                 (value - sr->vmaddr) % 8 == 0) {
+            pos = (long)((value - sr->vmaddr) / 8);
+            as_value = false;
+        }
+        if (pos < 0) continue;
+        vt_build_anchors(src, dst, sr);
+        unsigned nanchors = 0;
+        for (uint32_t i = 0; i < sr->count; i++) if (sr->anchors[i]) nanchors++;
+        if (nanchors < 3) continue;
+        for (unsigned rj = 0; rj < ds->n; rj++) {
+            struct vt_run *dr = &ds->runs[rj];
+            /* Anchors present in this dst run, in src order. */
+            long *present_idx = malloc(sr->count * sizeof(long));
+            long *present_pos = malloc(sr->count * sizeof(long));
+            unsigned npresent = 0;
+            for (uint32_t i = 0; i < sr->count; i++) {
+                if (!sr->anchors[i]) continue;
+                int j = vt_find_in_run(dr, sr->anchors[i]);
+                if (j < 0) continue;
+                present_idx[npresent] = (long)i;
+                present_pos[npresent] = j;
+                npresent++;
+            }
+            if (npresent < 3) { free(present_idx); free(present_pos); continue; }
+            bool ordered = true;
+            for (unsigned k = 1; k < npresent; k++)
+                if (present_pos[k] < present_pos[k-1]) ordered = false;
+            if (!ordered) { free(present_idx); free(present_pos); continue; }
+            long bi = -1, bp = -1, ai = -1, ap = -1;
+            for (unsigned k = 0; k < npresent; k++) {
+                if (present_idx[k] < pos) { bi = present_idx[k]; bp = present_pos[k]; }
+                if (present_idx[k] > pos && ai < 0) { ai = present_idx[k]; ap = present_pos[k]; }
+            }
+            long di2 = -1;
+            if (bi >= 0 && ai >= 0) {
+                if (ap - bp != ai - bi) { free(present_idx); free(present_pos); continue; }
+                di2 = bp + (pos - bi);
+            } else if (bi >= 0) {
+                di2 = bp + (pos - bi);
+            } else if (ai >= 0) {
+                di2 = ap - (ai - pos);
+            } else { free(present_idx); free(present_pos); continue; }
+            free(present_idx); free(present_pos);
+            if (di2 < 0 || di2 >= (long)dr->count) continue;
+            uint64_t c = as_value ? dr->slots[di2] : dr->vmaddr + (uint64_t)di2 * 8;
+            if (!c) continue;
+            if (!have) { cand = c; have = true; }
+            else if (cand != c) conflict = true;
+        }
+    }
+    if (have && !conflict && cand) {
+        if (getenv("KCTOOL_DEBUG_VT")) fprintf(stderr, "vt: %llx -> %llx (%s)\n",
+                (unsigned long long)value, (unsigned long long)cand, dep->name);
+        printf("  Vtable-aligned binding %llx -> %llx (%s)\n",
+               (unsigned long long)value, (unsigned long long)cand, dep->name);
+        return cand;
+    }
+    return 0;
+}
+
 static uint64_t resolve_private(struct kernel *src,struct kernel *dst,uint64_t value,unsigned depth) {
     for(unsigned i=0;i<nbindings;i++)if(bindings[i].src==value)return bindings[i].dst;
     if(depth>3)return 0;
@@ -852,6 +1088,10 @@ static uint64_t resolve_private(struct kernel *src,struct kernel *dst,uint64_t v
     if(!result)result=match_code(value);
     struct dependency *dep=dependency_for(value);
     if(!result)result=match_function(src,dst,dep,value);
+    /* Vtable alignment only runs in phase 2 (g_vtable_enabled), when the
+     * bindings cache is complete: its anchors must be the sparse, specific
+     * bindings established during normal processing (see vt_anchor). */
+    if(!result && g_vtable_enabled)result=match_vtable(src,dst,dep,value);
     struct code_image *ac=dep?dep->code:NULL;
     struct kext_info *ap=dep?dep->image:NULL;
     bool in_data=false;
@@ -909,9 +1149,42 @@ static uint64_t resolve_private(struct kernel *src,struct kernel *dst,uint64_t v
     return result;
 }
 
+/* ---- Phase-2 deferred fixups ----
+ * match_vtable needs the complete bindings cache (see vt_anchor), so
+ * pointers it could resolve are deferred during the graft loop (phase 1)
+ * and retried after all kexts are placed (phase 2). Two kinds:
+ *  - kind 0: a KASLR-tracked pointer slot (fixup_pointers): rewrite 8 bytes
+ *    at out_fo.
+ *  - kind 1/2/3: a PC-relative instruction (fixup_instructions): re-encode
+ *    the ADRP pair (kind 1, aux_fo = consumer file offset), ADR (kind 2),
+ *    or B/BL/CBZ/TBZ (kind 3, aux = bits/field) at out_fo, with npc the
+ *    instruction's new VA. */
+static bool g_defer_unresolved = false;
+static uint64_t g_last_failed = 0;
+struct deferred_fix {
+    uint64_t out_fo, src_value, npc, aux_fo;
+    int kind;            /* 0 = pointer slot, 1 = ADRP pair, 2 = ADR, 3 = branch */
+    int aux_scale;       /* ADRP: consumer scale */
+    bool aux_is_add;     /* ADRP: consumer is ADD */
+    unsigned aux_bits, aux_field; /* branch: encode width/field */
+    bool resolved;           /* set by retry_deferred */
+    char kext[256];
+};
+static struct deferred_fix g_deferred[8192];
+static unsigned g_ndeferred;
+static void record_deferred(uint64_t out_fo, uint64_t src_value, uint64_t npc,
+                            int kind, const char *kext) {
+    if (g_ndeferred == 8192) { fprintf(stderr, "Too many deferred fixups\n"); exit(1); }
+    struct deferred_fix *d = &g_deferred[g_ndeferred++];
+    memset(d, 0, sizeof(*d));
+    d->out_fo = out_fo; d->src_value = src_value; d->npc = npc; d->kind = kind;
+    snprintf(d->kext, sizeof(d->kext), "%s", kext);
+}
+
 /* Resolve by identity, never by nearest-symbol guesses or one global delta. */
 static uint64_t translate(struct kernel *src, struct kernel *dst,
                           struct kext_info *ki, struct placement *pl, uint64_t value) {
+    g_last_failed = 0;
     for (int i = 0; i < ki->nseg; i++) {
         struct seg_info *s = &ki->segs[i];
         uint64_t base = placed_base(s->name, pl);
@@ -922,6 +1195,11 @@ static uint64_t translate(struct kernel *src, struct kernel *dst,
     if (exported) return exported;
     uint64_t private_value = resolve_private(src,dst,value,0);
     if (private_value) return private_value;
+    /* Phase 1 of the graft loop defers the failure to the phase-2 retry
+     * (vtable alignment with the complete bindings cache). The caller
+     * records the slot/instruction; g_last_failed carries the value. */
+    g_last_failed = value;
+    if (g_defer_unresolved) return 0;
     /* Diagnostic escape hatch: KCTOOL_ALLOW_UNRESOLVED=1 logs the failure and
      * substitutes 0 instead of aborting. The output is then INVALID (zeroed
      * pointers) and is only useful for counting/characterising failures. */
@@ -1028,6 +1306,21 @@ static void fixup_instructions(uint8_t *out, struct kernel *src, struct kernel *
                 uint64_t target = (pc & ~4095ULL) + imm * 4096 +
                     ((next >> 10 & 4095) << (is_add ? 0 : scale));
                 uint64_t mapped = translate(src, dst, ki, pl, target);
+                if (!mapped && g_last_failed) {
+                    /* Phase 1: record for the phase-2 retry; keep the
+                     * original words for now (the consumer must still be
+                     * skipped in the scan, as in the relocated path). */
+                    record_deferred(pl->texec_fo + i, target, npc, 1, ki->bundle_id);
+                    struct deferred_fix *dd = &g_deferred[g_ndeferred - 1];
+                    dd->aux_fo = pl->texec_fo + ci;
+                    dd->aux_scale = scale;
+                    dd->aux_is_add = is_add;
+                    write32(out + pl->texec_fo + i, w);
+                    write32(out + pl->texec_fo + ci, next);
+                    if (cons_off == 0) { i += 4; continue; }
+                    g_skip_consumer = pl->texec_vm + ci;
+                    continue;
+                }
                 int64_t pages = ((int64_t)(mapped & ~4095ULL) - (int64_t)(npc & ~4095ULL)) / 4096;
                 if (pages < -(1 << 20) || pages >= (1 << 20) || (scale && (mapped & ((1ULL << scale) - 1)))) {
                     fprintf(stderr, "Unencodable ADRP target at %llx\n", (unsigned long long)pc); exit(1);
@@ -1045,7 +1338,13 @@ static void fixup_instructions(uint8_t *out, struct kernel *src, struct kernel *
             }
             if ((w & 0x9f000000) == 0x10000000) {
                 int64_t imm = sign_extend(((w >> 5 & 0x7ffff) << 2) | (w >> 29 & 3),21);
-                int64_t delta = (int64_t)translate(src,dst,ki,pl,pc + imm) - (int64_t)npc;
+                uint64_t tgt = translate(src,dst,ki,pl,pc + imm);
+                if (!tgt && g_last_failed) {
+                    record_deferred(pl->texec_fo + i, pc + imm, npc, 2, ki->bundle_id);
+                    write32(out + pl->texec_fo + i, w);
+                    continue;
+                }
+                int64_t delta = (int64_t)tgt - (int64_t)npc;
                 if (delta < -(1<<20) || delta >= (1<<20)) { fprintf(stderr,"ADR out of range\n"); exit(1); }
                 uint32_t im = (uint32_t)delta & 0x1fffff;
                 patched = (w & ~0x60ffffe0U) | ((im & 3) << 29) | ((im >> 2) << 5);
@@ -1060,6 +1359,13 @@ static void fixup_instructions(uint8_t *out, struct kernel *src, struct kernel *
                 if (bits) {
                     int64_t off = sign_extend((w >> field) & ((1U << bits)-1),bits)*4;
                     uint64_t mapped = translate(src,dst,ki,pl,pc + off);
+                    if (!mapped && g_last_failed) {
+                        record_deferred(pl->texec_fo + i, pc + off, npc, 3, ki->bundle_id);
+                        struct deferred_fix *dd = &g_deferred[g_ndeferred - 1];
+                        dd->aux_bits = bits; dd->aux_field = field;
+                        write32(out + pl->texec_fo + i, w);
+                        continue;
+                    }
                     patched = encode_delta(w,(int64_t)mapped-(int64_t)npc,bits,2,field);
                     relatives++;
                 }
@@ -1094,7 +1400,13 @@ static int fixup_pointers(uint8_t *out, struct kernel *src_k, struct kernel *dst
             if (getenv("KCTOOL_DEBUG_FP")) fprintf(stderr, "fp: %s seg=%s loc=%llx sf=%lld\n", ki->bundle_id, s->name, (unsigned long long)loc, (long long)sf);
             if (sf < 0) { fprintf(stderr, "fixup_pointers: slot %llx in %s has no file backing; refusing output\n", (unsigned long long)loc, ki->bundle_id); exit(1); }
             memcpy(&ptr,src_k->data + sf,8);
+            uint64_t src_ptr = ptr;
             ptr = translate(src_k,dst_k,ki,pl,ptr);
+            if (!ptr && g_last_failed) {
+                /* Phase 1: record for the phase-2 retry (vtable alignment
+                 * with the complete bindings cache). 0 stays for now. */
+                record_deferred(fo + off, src_ptr, 0, 0, ki->bundle_id);
+            }
             memcpy(out + fo + off,&ptr,8);
             (*new_kaslr_offsets)[(*new_kaslr_count)++] = (uint32_t)(base+off-dst_kt->prelink_text_base);
         }
@@ -1392,6 +1704,69 @@ static bool va_in_target(struct target *t, uint64_t va) {
 }
 
 /* ---- main ---- */
+
+/* Phase 2: retry every deferred fixup with the complete bindings cache.
+ * resolve_private now also tries match_vtable (g_vtable_enabled), whose
+ * anchors are the sparse bindings established in phase 1. A retry that
+ * succeeds caches a binding, so later retries see it as an anchor.
+ * Returns the number still unresolved. */
+static unsigned retry_deferred(uint8_t *out, struct kernel *src, struct kernel *dst) {
+    g_vtable_enabled = true;
+    g_defer_unresolved = false;
+    unsigned fixed = 0, left = 0;
+    unsigned kind_count[4] = {0,0,0,0}, kind_fixed[4] = {0,0,0,0};
+    for (unsigned i = 0; i < g_ndeferred; i++) kind_count[g_deferred[i].kind]++;
+    for (unsigned i = 0; i < g_ndeferred; i++) {
+        struct deferred_fix *d = &g_deferred[i];
+        uint64_t mapped = resolve_private(src, dst, d->src_value, 0);
+        if (!mapped) { left++; continue; }
+        if (d->kind == 0) {
+            memcpy(out + d->out_fo, &mapped, 8);
+        } else if (d->kind == 1) {
+            /* ADRP pair: re-encode both words from the verbatim originals
+             * phase 1 wrote. */
+            uint32_t w = read32(out + d->out_fo);
+            uint32_t next = read32(out + d->aux_fo);
+            int64_t pages = ((int64_t)(mapped & ~4095ULL) - (int64_t)(d->npc & ~4095ULL)) / 4096;
+            if (pages < -(1 << 20) || pages >= (1 << 20) ||
+                (d->aux_scale && (mapped & ((1ULL << d->aux_scale) - 1)))) {
+                fprintf(stderr, "Phase 2: unencodable ADRP target %llx in %s\n",
+                        (unsigned long long)d->src_value, d->kext);
+                left++; continue;
+            }
+            uint32_t imm21 = (uint32_t)pages & 0x1fffff;
+            uint32_t patched = (w & ~0x60ffffe0U) | ((imm21 & 3) << 29) | ((imm21 >> 2) << 5);
+            write32(out + d->out_fo, patched);
+            uint32_t new_next = (next & ~(4095U << 10)) |
+                (((mapped & 4095) >> (d->aux_is_add ? 0 : d->aux_scale)) << 10);
+            write32(out + d->aux_fo, new_next);
+        } else if (d->kind == 2) {
+            uint32_t w = read32(out + d->out_fo);
+            int64_t delta = (int64_t)mapped - (int64_t)d->npc;
+            if (delta < -(1<<20) || delta >= (1<<20)) {
+                fprintf(stderr, "Phase 2: ADR out of range %llx in %s\n",
+                        (unsigned long long)d->src_value, d->kext);
+                left++; continue;
+            }
+            uint32_t im = (uint32_t)delta & 0x1fffff;
+            write32(out + d->out_fo, (w & ~0x60ffffe0U) | ((im & 3) << 29) | ((im >> 2) << 5));
+        } else {
+            uint32_t w = read32(out + d->out_fo);
+            write32(out + d->out_fo, encode_delta(w, (int64_t)mapped - (int64_t)d->npc,
+                                                  d->aux_bits, 2, d->aux_field));
+        }
+        fixed++;
+        d->resolved = true;
+        kind_fixed[d->kind]++;
+    }
+    if (getenv("KCTOOL_DEBUG_VT"))
+        fprintf(stderr, "Phase 2 kinds: slots %u/%u, ADRP %u/%u, ADR %u/%u, branch %u/%u\n",
+                kind_fixed[0], kind_count[0], kind_fixed[1], kind_count[1],
+                kind_fixed[2], kind_count[2], kind_fixed[3], kind_count[3]);
+    printf("Phase 2: %u deferred fixups retried, %u resolved, %u still unresolved\n",
+           g_ndeferred, fixed, left);
+    return left;
+}
 
 int main(int argc, char **argv) {
     if (argc != 5) {
@@ -1775,6 +2150,10 @@ int main(int argc, char **argv) {
     uint32_t *all_new_kaslr = malloc(((uint64_t)ncode * src_kt.count + 1) * sizeof(uint32_t));
     int total_new_kaslr = 0;
     g_skip_consumer = 0;
+    /* Phase 1: unresolved cross-version pointers are deferred, not aborted
+     * on; match_vtable stays disabled until the bindings cache is complete
+     * (its anchors must be the sparse bindings of phase 1, see vt_anchor). */
+    g_defer_unresolved = true;
     for (int i = 0; i < ntargets; i++) {
         struct target *t = &targets[i];
         if (t->codeless) continue;
@@ -1838,6 +2217,24 @@ int main(int argc, char **argv) {
             printf("  kmod_info at fo=%llx, addr=%llx start=%llx stop=%llx\n",
                    (unsigned long long)kmod_fo, (unsigned long long)pl->text_vm,
                    (unsigned long long)start_ptr, (unsigned long long)stop_ptr);
+        }
+    }
+
+    /* ---- Phase 2: retry deferred fixups with the complete cache ---- */
+    unsigned left = retry_deferred(out, &src, &dst);
+    if (left) {
+        if (getenv("KCTOOL_ALLOW_UNRESOLVED")) {
+            /* Diagnostic mode: report what stayed unresolved, as before,
+             * and keep the (invalid) output for counting. */
+            for (unsigned i = 0; i < g_ndeferred; i++) {
+                struct deferred_fix *d = &g_deferred[i];
+                if (!d->resolved)
+                    fprintf(stderr, "UNRESOLVED %llx in %s (substituting 0; output invalid)\n",
+                            (unsigned long long)d->src_value, d->kext);
+            }
+        } else {
+            fprintf(stderr, "Phase 2 left %u fixups unresolved; refusing output\n", left);
+            return 1;
         }
     }
 

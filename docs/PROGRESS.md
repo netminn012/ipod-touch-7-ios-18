@@ -52,11 +52,11 @@ amy-and-nicole による iPhone 7 への iOS 18 移植の方法を、N112 に当
 
 作者への問い合わせはせず、自前で同等ツールを作りました（`tools/kc-tool/kctool.c`、2028 行）。kextport.c を土台に、対象リストを N 件に一般化し、W1 の実測方式（新規セグメント `extra 0`＋`scratch` を旧 `__PRELINK_INFO` 位置に挿入し、`__PRELINK_INFO` を後ろへ移動して拡張）で注入します。ドナーは iPhone 7 の 17 ポート kernelcache（kc17、Darwin 23.6.0＝17.7 ベース）で、13 件はバージョンまで prebuilt と全件一致することを確認済みです。
 
-検証 A（13 件注入）は bundle ID 集合が prebuilt の 241 件と完全一致し、検証 B（N112 用 10 件注入）は 238 件（228＋10）になりました。**ただし機能的には未完成です。** クロスバージョン fixup で解けないポインタが A で 192 件、B で 53 件残り、診断モードでは 0 置換のためそのままでは動作しません。クリーンモードでは最初の未解決ポインタで abort します。17.7→18.7 でコード自体が変わりすぎており、窓照合も関数レベル照合も半分ほどしか解けませんでした。不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）は供給源が N112 15.8.8 のみで未注入です。なお、検証の過程で出力の `__PRELINK_INFO.__info` セクションが旧アドレスを指したままになる不具合が見つかり、修正済みです（`ipsw kernel kexts` で 241 件／238 件を返すことを確認）。詳しくは `docs/kc-tool-equivalent.md` を見てください。
+検証 A（13 件注入）は bundle ID 集合が prebuilt の 241 件と完全一致し、検証 B（N112 用 10 件注入）は 238 件（228＋10）になりました。**ただし機能的には未完成です。** クロスバージョン fixup で解けないポインタが A で 192 件、B で 53 件残り、診断モードでは 0 置換のためそのままでは動作しません。クリーンモードでは最初の未解決ポインタで abort します。17.7→18.7 でコード自体が変わりすぎており、窓照合も関数レベル照合も半分ほどしか解けませんでした。不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）は供給源が N112 15.8.8 のみで未注入です。なお、検証の過程で出力の `__PRELINK_INFO.__info` セクションが旧アドレスを指したままになる不具合が見つかり、修正済みです（`ipsw kernel kexts` で 241 件／238 件を返すことを確認）。詳しくは `docs/kc-tool-equivalent.md` を見てください。**2026-12-28 の二相化 fixup で未解決ポインタは A で 192 件→102 件、B で 53 件→42 件に改善しました（`tools/kc-tool/kctool.c` は 2,448 行）。不足 3 件は供給しないと決定しました（Darwin 21 バイナリの Darwin 24 への移植はルール違反、防御可能な供給源なし。音声・タッチなしでも SpringBoard／SSH 到達は plausible）。LZSS は `complzss` で作成でき、署名 im4p は VM では作れないことを確認しました。クリーンモードは依然として出力拒否のため、ブート可能な kernelcache はまだ作れていません。詳しくは `docs/kctool-fixup-report.md` を見てください。**
 
 ### KPF パッチの適合性
 
-純正 18.7.12 kernelcache に対して静的に確認しました。KPF が探す kext 3 件（APFS、sandbox、AppleMobileFileIntegrity）はいずれも存在し、`ipad6_ipados18` ゲートは Darwin 24 とモデル名で判定され、iPod9,1 パッチにより N112 でも真になります。APFS 用のアンカー文字列も存在し、ビルド済み KPF に `iPod9,1` が含まれていることも確認済みです。ただし maskmatch の命令パターンは静的には検証できないため、真の適合確認はブート時のみです。詳しくは `docs/kc-tool-investigation.md` の KPF 節を見てください。
+純正 18.7.12 kernelcache に対して静的に確認しました。KPF が探す kext 3 件（APFS、sandbox、AppleMobileFileIntegrity）はいずれも存在し、`ipad6_ipados18` ゲートは Darwin 24 とモデル名で判定され、iPod9,1 パッチにより N112 でも真になります。APFS 用のアンカー文字列も存在し、ビルド済み KPF に `iPod9,1` が含まれていることも確認済みです。**2026-12-28 に graft パターンの静的照合も PASS しました（`xnu_pf_maskmatch`＋両コールバックを忠実に再現：`apfs_graft_new` は VA `0xfffffff0066a78ac` で 1 件のコールバック通過、`handle_fsioc_graft_new` は VA `0xfffffff006709244` で 1 件のコールバック通過。root-hash／graft-Image4 のアンカー文字列の xref も近傍に確認）。ただしこれは静的確認であり、真の適合確認はブート時のみです。**詳しくは `docs/kc-tool-investigation.md` の KPF 節と `docs/predevice-loose-ends.md` を見てください。
 
 ### N112 iOS 15.8.8 IPSW の取得と dt_add 移植
 
@@ -82,6 +82,26 @@ RD17 の `bk_files` ハードゲートを精読しました。数えるのはア
 
 2026-12-20 の作業中、Antigravity のクォータが切れました（429 RESOURCE_EXHAUSTED、リセットは約 167 時間後、2026-12-27 頃）。kc_tool 調査、SE 2 リスト、カスタム sepOS 準備のレビューはクォータ切れの前に完了しましたが、kernelcache／表示ドライバ、RD17、dt_add 移植、iBoot64Patcher、ドキュメント指摘修正のレビューは未実施です。クォータ回復後に再実施する必要があります。
 
+## 2026-12-28 の進捗（実機接続直前までの VM 作業）
+
+すべて Linux の仮想マシン内での作業で、実機への接続・書き込み・復元・ワイプは行っていません。
+
+### DT v3（dt_add17/18 マージ）と v4（e-apfs 適用）
+
+dt_add17/18 を v2 ドラフトにマージして v3 を作りました（`build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`、138,212 バイト、SHA-256 `bb8364fd…`、独立検証 33 PASS / 0 FAIL）。e-apfs／RD17 分割の判断（分割＋e-apfs ON）により、v3 に e-apfs を 1 件追加した v4 を作りました（`build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`、138,252 バイト、SHA-256 `76359708…`、独立検証 11 PASS / 0 FAIL、v3→v4 の差分は e-apfs 追加 1 件のみ）。v3 は未分割 Data でのテスト起動用に残します。v4 は分割済み前提で、未分割 Data では起動しません。詳しくは `docs/devicetree-report.md` の v3／v4 節を見てください。
+
+### 15-files 抽出
+
+N112 15.8.8 IPSW から 15-files オーバーレイを抽出しました。108 ファイル／10 グループ（`build/15-files/files/`、8.2 MB）、適用可能なグループの欠落は 0 件です。Wi-Fi は BCM4345 の `C-43452__s-A3/`（`baccus-2.trx/.clmb/.txcb`＋`.txt` 2 件）と `baccus-2-PlatformConfig.plist`、カメラは 8MP（3264×2448、背面センサー `0x0229`、前面 `0x0190`）、AOP は `aopfw-n112aop.im4p` です。**thermalmonitord は N112AP ハッシュ `0xec58b0` を 18.7.12 バイナリの実コードから再導出し、iPhone 7 スクリプトの既知 4 値をすべて再現して検証したうえで、5 ワード（20 バイト）のみ変更のパッチ済みバイナリを生成・検証しました**（`build/15-files/thermalmonitord/thermalmonitord.18-n112-patched`、SHA-256 `cf1b896f…`、722,144 B）。残る未解決事項：thermal plist に UPO 値が無い（fallback `-1` のままか別経路か要決定）、Wi-Fi PlatformConfig の dext 内配置の未決定、パノラマ ACT 値未調査、カメラ `hasFlash: True` の要確認、パッチ済みバイナリの未署名（ad hoc 再署名が必要）。詳しくは `docs/15-files-report.md` を見てください。
+
+### kctool fixup（二相化）
+
+vtable アライメントの二相化（フェーズ1で `match_vtable` を無効化して失敗を defer し、フェーズ2でバインディングキャッシュ完成後に全件リトライ）により、未解決ポインタは検証 A で 192 件→102 件、検証 B で 53 件→42 件に改善しました。C 実装は Python v5 プロトタイプと完全一致（90 値すべて解決、0 漏れ、0 余分）。不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）は供給しないと決定しました。LZSS は `complzss` で作成でき、署名 im4p は VM では作れないことを確認しました。クリーンモードは依然として出力拒否のため、ブート可能な kernelcache はまだ作れていません。詳しくは `docs/kctool-fixup-report.md` を見てください。
+
+### KPF graft パターンの静的照合、Cryptex 器の最終確認、署名再確認
+
+KPF の 2 つの graft パッチを実 18.7.12 kernelcache に対して静的に照合し、両方ともコールバック通過を確認しました（上記の「KPF パッチの適合性」を参照）。Cryptex 器は部品レベルで最終確認しましたが、**ステージング中の apticket はダミーのままです（111 バイトのプレースホルダ、SHA-256 `102a42bf…`）。実機由来の実物 IM4M への差し替え（G-5）が必須で、ダミーのまま実機に置いてはいけません。** またステージング中の DT は v2 のままで、`scripts/stage_xystem.sh` が v2 をハードコードしているため、実機使用前に v4 への再ステージングが必要です。15.8.8 の署名は 2026-12-28 12:23:44 JST 時点で signed: True（唯一の署名バージョン）でしたが、これは情報のみで、実機工程の直前に必ず再確認します。詳しくは `docs/predevice-loose-ends.md` を見てください。
+
 ## 未解決・未着手
 
-残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、RD17 分割の実機実行（e-apfs／RD17 分割の判断は 2026-12-28 に分割＋e-apfs ON で決定済み、v4 適用済み）、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。
+残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（2026-12-28 の二相化で検証 A で 102 件、B で 42 件まで改善したが、クリーンモードは依然として出力拒否。ブート可能な kernelcache はまだ作れていない）**、sep_racer の入手（ユーザーの PC 経由）、実機前のゲート（G-2 署名再確認、G-4 バックアップ、G-5 onboard blob ダンプ＝実物 IM4M の取得、G-6 空き 20GB 以上）、RD17 分割の実機実行（e-apfs／RD17 分割の判断は 2026-12-28 に分割＋e-apfs ON で決定済み、v4 適用済み。実行前に jailbreak 済み 15 環境から `bk_files` の事前カウントを行う）、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。残る VM 側の小作業は、thermal UPO 値の決定、Wi-Fi PlatformConfig の配置決定、Xystem の v4 への再ステージング、sep-firmware の抽出です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。15-files 抽出、KPF graft パターンの静的照合、Cryptex 器の最終確認、署名再確認は 2026-12-28 に完了しました。
