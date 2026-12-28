@@ -162,7 +162,7 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 
 上記のとおり。CS42L81Audio、CS35L19Amp、MultitouchSPIN102 は供給源が N112 15.8.8 のみ。AppleIDV は要否未確定。
 
-**更新（2026-12-28、決定）：3 kext は供給しない。15.8.8（Darwin 21.6.0）からのみ存在を確認、kc17 には不在。Darwin 21 バイナリを Darwin 24 kernelcache へ移植するのはプロジェクトのルールに反し、防御可能な供給源がないため。結果：音声コーデック／スピーカーアンプなし（音声入出力なし）、タッチなし。表示・PMU・充電・ハプティクス・近接はあるため SpringBoard／SSH 到達は plausible だが、携帯機としては使用不能。**
+**更新（2026-12-28、決定は撤回）：3 kext の「供給しない」決定は撤回された。deferred pending investigation, see docs/missing-3-kexts-investigation.md。調査結果：CS42L81Audio／CS35L19Amp は Darwin 21 のみが供給源（Darwin 22/23/24 の kernelcache 8 件を確認し全て不在）で、移植は原理的には可能だが kctool の現状では未解決ポインタ（891／197 件）が blocker。SPIN102 はバイナリ移植不要（N1SPI 実装はドナーに既存、N102 personality の追加のみ）。**
 
 ### 4. その他
 
