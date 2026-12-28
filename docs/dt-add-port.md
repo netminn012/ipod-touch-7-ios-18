@@ -20,8 +20,11 @@
 - v2 ドラフトとの突き合わせで、v2 には ave reg の 5 本目が無いこと
   (4 本のまま) と、PROPS 類・serial-device・device-tree-tag が未移植なことを
   確認した。v2 ドラフトのコピーに本スクリプトを適用するマージ経路も
-  /tmp で検証済み (207 ノード、amcc-ctrr-b/c/d を維持)。**マージ自体は
-  未適用** (ドラフトへの統合は親の判断に委ねる)。
+  /tmp で検証済み (207 ノード、amcc-ctrr-b/c/d を維持)。**マージは
+  2026-12-28 に v3 として適用済み** (`build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`、
+  138,212 バイト、SHA-256 `bb8364fdc9da3b535a96588ecd2fe872e9025f0d6037909f0524eab4e8ad716b`、
+  独立検証 33 PASS / 0 FAIL。詳細は `docs/devicetree-report.md` の v3 節と
+  `logs/dt_draft_verify_v3.log` を参照)。
 
 ## 1. IPSW の取得
 
@@ -157,7 +160,7 @@
   dt_add18 を適用すると 207 ノードになり、amcc-ctrr-b/c/d を維持したまま
   ave 5 本、serial-device `0x37`、18 世代タグ、image4 ノードが揃い、
   phandle 重複 0 件、roundtrip バイト一致を確認した。
-  **マージ自体は未適用** (ドラフトへの統合は親の判断に委ねる)。
+  **マージは 2026-12-28 に v3 として適用済み** (上記参照)。
 
 ## 5. 副次的な発見: dt_parse.py の JSON は phandle を壊す
 
@@ -176,8 +179,9 @@ JSON でも概ね読めるが、**phandle 値は JSON を見てはいけない**
 
 - **e-apfs / RD17 分割の判断**: `--eapfs` は既定 OFF のまま。
   分割するかどうかの判断とセットで決めること (adaptation.md §1(b))。
-- **v2 ドラフトへのマージ未適用**: §4 の通り経路は検証済みだが、
-  ドラフトへの統合は行っていない。
+- **v2 ドラフトへのマージ**: 2026-12-28 に v3 として適用済み
+  (`build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`)。
+  v2 ファイル自体は無変更で残してある。
 - **N112 IPSW の全量ダウンロード**: 完了済み (SHA-256 照合済み、§1 参照)。
   15-files 抽出に進める状態。
 - **実機未検証**: 出力 DT は VM 内での静的検証のみ。ブート可否は

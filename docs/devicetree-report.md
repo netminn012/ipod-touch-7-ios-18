@@ -5,6 +5,7 @@
 ## 成果物
 - `scripts/dt_tool.py` — 無損失 DT パーサ/シリアライザ (parse / serialize / transplant)。
 - `build/devicetree/DeviceTree.n112-ios18-draft.bin` — N112 用 iOS 18 向け DT ドラフト (137,032 バイト)。
+- `build/devicetree/DeviceTree.n112-ios18-draft-v3.bin` — dt_add17/18 マージ済みドラフト (138,212 バイト、SHA-256 `bb8364fdc9da3b535a96588ecd2fe872e9025f0d6037909f0524eab4e8ad716b`)。JSON は `data/DeviceTree.n112-ios18-draft-v3.json`。
 - 検証ログ: `logs/dt_transplant.log`、`logs/dt_draft_verify.log`、`logs/dt_parse.log`。
 
 ## 検証結果
@@ -80,8 +81,68 @@ Antigravity (Gemini) レビュー指摘の取り込み。詳細は `docs/display
   `devicetree-repack`（Objective-C）の Linux ビルドは未試行（実行リスク検査の
   ため見送り。かつ自作シリアライザで既に同等以上の検証が取れているため不要と判断）。
 
-## まだやっていないこと (ドラフト v2 の限界)
-- iPad 6 の diff にあった細目 (jpeg1/dart-jpeg1 の要否、WLAN module-instance の呼称、audio の supports-* フラグ群、product ノードの has-virtualization / exclaves 系) は未適用。J171 側ノードとの対応付けを個別に行う v2 作業が必要。
+## ドラフト v3 (2026-12-28) — dt_add17/18 のマージ
+
+2026-12-28、iOS 18 カーネル移植方針の継続が確定したため、判断待ちだった
+dt_add17/18 の v2 ドラフトへのマージを適用した。v2 ファイルは上書きせず、
+新規ファイルとして保存した。
+
+### 適用手順
+
+- `python3 scripts/dt_add17_n112.py build/devicetree/DeviceTree.n112-ios18-draft.bin data/dt_j171_17.7.fdt /tmp/v3-step1.fdt`（`--eapfs` 無し）
+- `python3 scripts/dt_add18_n112.py /tmp/v3-step1.fdt data/dt_j171.fdt build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`
+- 実行ログ：`logs/dt_add17_v3.log`、`logs/dt_add18_v3.log`
+
+### 成果物
+
+- `build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`（138,212 バイト、207 ノード、
+  SHA-256 `bb8364fdc9da3b535a96588ecd2fe872e9025f0d6037909f0524eab4e8ad716b`）
+- `data/DeviceTree.n112-ios18-draft-v3.json`（131,540 バイト、dt_parse.py による表示用 JSON）
+- v2（`DeviceTree.n112-ios18-draft.bin`、137,032 バイト）は無変更で残してある。
+  `build/staging/xystem/rootfs/` のコピーは v2 のまま（v3 への差し替えは実機工程とセットで判断）。
+
+### 変更内容（v2 → v3）
+
+- **dt_add17（8 件）**：`/device-tree:device-tree-tag`（17 世代値。後に dt_add18 で 18 世代値に上書き）、
+  `/product:app-macho-architecture`・`partition-style`、`/defaults:trm-enabled`・`trm-profile`、
+  `/chosen:cl4-entropy`・`host-os-information`、`/arm-io/ave:reg`（5 本目 0x07c00000/0xc000 を追加。
+  無いまま 17/18 カーネルで動かすと AVE panic になる）。
+- **dt_add18（10 件）**：`/device-tree:device-tree-tag`（18 世代値 `EmbeddedDeviceTrees-9747.140.47.702.1` に置換）、
+  `/chosen:darwinos-security-environment`・`repair-environment`・`repair-history`・
+  `sidp-rom-manifest-hash`・`unrestricted-subsystem-root`、`/product:has-virtualization`・
+  `exclaves-enabled`・`has-exclaves`、`/product/audio:supports-auto-mic-mode`。
+- **serial-device の向け直し**：`/defaults:serial-device` をドナーの 0x3c から自機
+  `/arm-io/uart0` の phandle 0x37 に向け直し（ドナーの値をそのまま使うと XNU がコンソール前に止まる）。
+- **追加ノード 1 件**：`/osenvironments/recovery-environment/image4-allow-magazine-updates`
+  （新規 phandle 207）。dt_add17/18 の移植対象ノードのうち、dynamic-object-map・
+  machine-timeouts・osenvironments の darwinos 環境 4 種は v2 に既に存在したためそのまま維持。
+- **改名なし**：watch-companion / gps-capable は N112 の DT に元々無いため対象なし（想定通り）。
+- **e-apfs は追加していない**（`/filesystems` ノードはあるが e-apfs プロパティは不在）。
+  e-apfs は RD17 分割の判断とセットで決めるため、今回のマージでは `--eapfs` を付けていない。
+  未分割の Data で e-apfs 付きで起動すると keybagd が再起動する。
+
+### 検証結果（v3）
+
+- 独立検証スクリプト（`/tmp/verify_v3.py`、dt_add スクリプトの自己検証とは別経路）で
+  **33 PASS / 0 FAIL**。ログ：`logs/dt_draft_verify_v3.log`。
+- 往復変換：v3 / v2 / base / donor17 / donor18 の全てで parse→serialize バイト完全一致。
+- phandle 重複 **0 件**（207 ノード、最大 207）。
+- dt_add 17 プロパティ（17 世代 7 件＋18 世代 10 件、device-tree-tag は 18 世代値で 1 件として数える）
+  は全てドナーとバイト一致（**17/17**）。
+- v2 の全 206 ノードが v3 に存在し、dt_add 対象外のプロパティの変更は **0 件**。
+  変更された既存プロパティは device-tree-tag の 1 件のみ、追加プロパティは 15 件。
+- サイズ差分：v2 137,032 → v3 138,212 バイト（**+1,180 バイト**）。
+- model / compatible は iPod9,1 / N112AP のまま。
+- （検証スクリプトの初回実行で ave reg のセル形状の読み違えによる誤 FAIL が 1 件出たが、
+  検証側のバグで、reg 自体はドナーとバイト一致しており、LE u64 対で正しく読むと
+  5 本目 0x07c00000/0xc000 を確認。スクリプト修正後に 33 PASS / 0 FAIL となった。）
+
+## まだやっていないこと (ドラフト v3 時点の限界)
+
+- iPad 6 の diff にあった細目のうち、product ノードの has-virtualization / exclaves 系と
+  audio の supports-auto-mic-mode は v3 で適用済み。残る未適用は WLAN module-instance の呼称
+  （N112 `baccus-2` が 18 カーネルに認識されるか未確認）と、jpeg1/dart-jpeg1 の要否
+  （N112 には既に存在するため iPad 6 の問題は当てはまらない）。
 - phandle 参照の修正は「移植サブツリー内の4バイト値が旧 phandle と一致したら差し替える」ヒューリスティクス。偶然の一致による誤変換の可能性を v2 で精査する。
 - DT を IM4P に包む工程 (devicetred.img4 化) は IM4M が必要なため実機工程とセット。バイナリ単体の検証までが VM 内の範囲。
 
@@ -94,10 +155,13 @@ Antigravity (Gemini) レビュー指摘の取り込み。詳細は `docs/display
 - **audio**：J171 の `/product/audio` に `supports-spatial-facetime` /
   `supports-auto-mic-mode` / `supports-always-listening` /
   `supports-advanced-vp-chatflavor` があるが N112 には無い（iPad 6 diff は前 3 者を追加）。
+  v3 では `supports-auto-mic-mode` のみ適用。残り 3 件の要否は未判断。
 - **product**：J171 にあって N112 に無い `has-virtualization=1`、`has-exclaves`、
   `exclaves-enabled`、`framebuffer-identifier=0`、`chrome-identifier` 等。
   iPad 6 diff は `has-virtualization=1`・`exclaves-enabled=0`・`has-exclaves=0` を追加。
-  N112-18 DT への追加要否は残課題。
+  v3 では has-virtualization / exclaves-enabled / has-exclaves を適用済み。
+  `framebuffer-identifier` / `chrome-identifier` は意図的に入れていない
+  （入れると userspace が端末を iPad 扱いする）。
 - **ディスプレイ調査**：`docs/display-investigation.md` を参照。
   N112 の表示ノード（mipi-dsim/lcd,pinot、display-pmu,chestnut、lm3534）は
   そのまま残す方針。DT にタイミングは無く、表示の生死は ipad7c カーネルキャッシュの

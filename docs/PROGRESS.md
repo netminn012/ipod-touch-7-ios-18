@@ -60,7 +60,7 @@ amy-and-nicole による iPhone 7 への iOS 18 移植の方法を、N112 に当
 
 ### N112 iOS 15.8.8 IPSW の取得と dt_add 移植
 
-N112 の iOS 15.8.8 IPSW を全量（5,013,514,038 バイト）取得し、SHA-256 が ipsw.me 公表値と一致することと、2026-12-20 時点で署名されていることを確認しました。J171 17.7 の DT も Range 取得しました。**dt_add17.py / dt_add18.py を N112 向けに移植し、Linux 用の Python 版を一から書きました（`scripts/dt_add17_n112.py`、`scripts/dt_add18_n112.py`）。移植したプロパティ 17 件はすべてドナーとバイト一致し、phandle の重複は 0 件です。** ただし v2 ドラフトには ave reg の 5 本目や PROPS 類などが未移植であることが分かりました。マージは /tmp で検証済みですが、未適用です。詳しくは `docs/dt-add-port.md` を見てください。副次発見として、`data/dt_n112.json` の AAPL,phandle は 95 ノードでバイナリと不一致（`dt_parse.py` の文字列化バグ）で、phandle は JSON を見てはいけません。
+N112 の iOS 15.8.8 IPSW を全量（5,013,514,038 バイト）取得し、SHA-256 が ipsw.me 公表値と一致することと、2026-12-20 時点で署名されていることを確認しました。J171 17.7 の DT も Range 取得しました。**dt_add17.py / dt_add18.py を N112 向けに移植し、Linux 用の Python 版を一から書きました（`scripts/dt_add17_n112.py`、`scripts/dt_add18_n112.py`）。移植したプロパティ 17 件はすべてドナーとバイト一致し、phandle の重複は 0 件です。** ただし v2 ドラフトには ave reg の 5 本目や PROPS 類などが未移植であることが分かりました。マージは 2026-12-28 に v3 として適用済みです（`build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`、独立検証 33 PASS / 0 FAIL）。詳しくは `docs/dt-add-port.md` と `docs/devicetree-report.md` の v3 節を見てください。副次発見として、`data/dt_n112.json` の AAPL,phandle は 95 ノードでバイナリと不一致（`dt_parse.py` の文字列化バグ）で、phandle は JSON を見てはいけません。
 
 ### SE 2 オーバーレイリスト
 
@@ -84,4 +84,4 @@ RD17 の `bk_files` ハードゲートを精読しました。数えるのはア
 
 ## 未解決・未着手
 
-残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、dt_add 移植結果の v2 ドラフトへのマージ（判断待ち）、e-apfs と RD17 分割の判断、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。
+残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、e-apfs と RD17 分割の判断、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。
