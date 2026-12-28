@@ -84,4 +84,4 @@ RD17 の `bk_files` ハードゲートを精読しました。数えるのはア
 
 ## 未解決・未着手
 
-残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、e-apfs と RD17 分割の判断、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。
+残っている課題は README の Todo を見てください。大きなものは、**kctool のクロスバージョン fixup の未解決ポインタ（検証 A で 192 件、B で 53 件）の解消**、不足 3 件（AppleCS42L81Audio、AppleCS35L19Amp、AppleMultitouchSPIN102）の供給源、sep_racer の入手、実機前のゲート（G-4、G-5、G-6）、RD17 分割の実機実行（e-apfs／RD17 分割の判断は 2026-12-28 に分割＋e-apfs ON で決定済み、v4 適用済み）、Antigravity レビューの再実施（クォータ回復後）、Activation Lock への対応です。kernelcache の表示ドライバ 4 件の確認と `dt_tool.py` の再現確認、N112 IPSW の取得、dt_add 移植、SE 2 リスト、RD17 精査、sepOS 準備、iBoot64Patcher の実適用、ドキュメント指摘の修正、kctool の構築と検証 A／B（bundle ID 集合の一致まで）は 2026-12-20 に完了しました。

@@ -5,7 +5,8 @@
 ## 成果物
 - `scripts/dt_tool.py` — 無損失 DT パーサ/シリアライザ (parse / serialize / transplant)。
 - `build/devicetree/DeviceTree.n112-ios18-draft.bin` — N112 用 iOS 18 向け DT ドラフト (137,032 バイト)。
-- `build/devicetree/DeviceTree.n112-ios18-draft-v3.bin` — dt_add17/18 マージ済みドラフト (138,212 バイト、SHA-256 `bb8364fdc9da3b535a96588ecd2fe872e9025f0d6037909f0524eab4e8ad716b`)。JSON は `data/DeviceTree.n112-ios18-draft-v3.json`。
+- `build/devicetree/DeviceTree.n112-ios18-draft-v3.bin` — dt_add17/18 マージ済みドラフト (138,212 バイト、SHA-256 `bb8364fdc9da3b535a96588ecd2fe872e9025f0d6037909f0524eab4e8ad716b`)。JSON は `data/DeviceTree.n112-ios18-draft-v3.json`。**未分割 Data でのテスト起動用に残してある。**
+- `build/devicetree/DeviceTree.n112-ios18-draft-v4.bin` — v3 に e-apfs を追加した分割前提ドラフト (138,252 バイト、SHA-256 `76359708b9bee75807acd6a18895d32816d4e6727b8f8dbdbb66810334e764df`)。JSON は `data/DeviceTree.n112-ios18-draft-v4.json`。**RD17 分割済み Data での起動用。未分割の Data で起動してはならない（keybagd が再起動する）。**
 - 検証ログ: `logs/dt_transplant.log`、`logs/dt_draft_verify.log`、`logs/dt_parse.log`。
 
 ## 検証結果
@@ -137,7 +138,62 @@ dt_add17/18 の v2 ドラフトへのマージを適用した。v2 ファイル�
   検証側のバグで、reg 自体はドナーとバイト一致しており、LE u64 対で正しく読むと
   5 本目 0x07c00000/0xc000 を確認。スクリプト修正後に 33 PASS / 0 FAIL となった。）
 
-## まだやっていないこと (ドラフト v3 時点の限界)
+## ドラフト v4 (2026-12-28) — e-apfs 追加（RD17 分割前提）
+
+2026-12-28、ユーザーの判断で e-apfs / RD17 の組み合わせが **RD17 分割＋e-apfs ON** に決定した
+（iPhone 7 前例と同じ組み合わせ。`refs/iphone-7-7p-ios-18/run.tool`：17/18 世代は Enhanced APFS
+（DT `/filesystems` e-apfs、常時搭載）で、15 世代の Data ボリューム分割を要求する。e-apfs 無しで
+分割済み Data はアンロックできず keybagd が再起動するため、テスト以外では e-apfs 付きが必須）。
+v3 に e-apfs プロパティ 1 件だけを追加し、v4 として新規ファイルに保存した。v3 は無変更で残し、
+未分割 Data でのテスト起動用とする。
+
+### 適用手順
+
+- v3 と同じパイプラインを `--eapfs` 付きで再実行（制御として `--eapfs` 無しの再実行も行い、
+  v3 とバイト完全一致することを先に確認済み。パイプラインは決定論的）：
+- `python3 scripts/dt_add17_n112.py build/devicetree/DeviceTree.n112-ios18-draft.bin data/dt_j171_17.7.fdt /tmp/v4-step1.fdt --eapfs`
+- `python3 scripts/dt_add18_n112.py /tmp/v4-step1.fdt data/dt_j171.fdt build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`
+- 実行ログ：`logs/dt_add17_v4.log`、`logs/dt_add18_v4.log`（`logs/dt_add17_v3repro.log`・`logs/dt_add18_v3repro.log` は制御再現のログ）
+
+### 成果物
+
+- `build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`（138,252 バイト、207 ノード、
+  SHA-256 `76359708b9bee75807acd6a18895d32816d4e6727b8f8dbdbb66810334e764df`）
+- `data/DeviceTree.n112-ios18-draft-v4.json`（131,557 バイト、dt_parse.py による表示用 JSON。
+  `/device-tree/filesystems` に `e-apfs: 1` を確認）
+- SHA-256 ファイル：`logs/DeviceTree.n112-ios18-draft-v4.sha256`
+- v3（`DeviceTree.n112-ios18-draft-v3.bin`、138,212 バイト、SHA-256 `bb8364fd…`）は無変更で残してある
+  （再実行後に SHA-256 を再確認済み）。
+
+### 変更内容（v3 → v4）
+
+- **追加は 1 プロパティのみ**：`/device-tree/filesystems` に `e-apfs`（u32 値 `1`、flags 0）。
+  値は J171 17.7 ドナー（`data/dt_j171_17.7.fdt`）および 18.7.12 ドナー（`data/dt_j171.fdt`）の
+  同プロパティとバイト一致する。dt_add17 スクリプトが `--eapfs` 時にコピーするのと同じ値。
+- サイズ差分：v3 138,212 → v4 138,252 バイト（**+40 バイト**＝プロパティ 1 件分ちょうど：ヘッダ 36＋値 4）。
+- ノードの追加・削除なし。model / compatible は iPod9,1 / N112AP のまま。
+
+### 検証結果（v4）
+
+- 独立検証スクリプト（`/tmp/verify_v4.py`、dt_add スクリプトの自己検証とは別経路）で
+  **11 PASS / 0 FAIL**。ログ：`logs/dt_draft_verify_v4.log`。
+- 往復変換：v4 / v3 / donor17 / donor18 の全てで parse→serialize バイト完全一致。
+- v3→v4 の差分は `/device-tree/filesystems:e-apfs` の追加 1 件のみ（値 `\x01\x00\x00\x00`）。
+  v3 の全 207 ノードが v4 に存在し、他のプロパティ変更は **0 件**。
+- phandle 重複 **0 件**（207 ノード、最大 207）。
+- e-apfs 値がドナー 17.7 / 18.7.12 と一致。
+
+### 注意（v4 の使用条件）
+
+- **v4 は RD17 分割済み Data 前提。未分割の Data で v4 を使って起動してはならない。**
+  未分割＋e-apfs ON では keybagd が再起動する（iPhone 7 前例の注記通り）。
+- **v3 は未分割 Data でのテスト起動用に残す。** 分割＋e-apfs OFF は壊れる組み合わせなので、
+  分割した Data には v4 を使うこと。
+- RD17 分割の実行自体は実機工程（未実施）。実行前には jailbreak 済み 15 環境から
+  `bk_files` の事前カウントを行い、0 件なら分割しない（ハードゲート）。詳細は
+  `docs/rd17-investigation.md`。
+
+## まだやっていないこと (ドラフト v4 時点の限界)
 
 - iPad 6 の diff にあった細目のうち、product ノードの has-virtualization / exclaves 系と
   audio の supports-auto-mic-mode は v3 で適用済み。残る未適用は WLAN module-instance の呼称

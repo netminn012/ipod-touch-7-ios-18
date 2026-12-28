@@ -89,7 +89,7 @@
 | `/device-tree/defaults` trm-enabled (`1`) / trm-profile (`3`) | added |
 | `/device-tree/chosen` cl4-entropy / host-os-information | added |
 | `/device-tree/arm-io/ave` reg (5 本目を追加) | replaced |
-| `/device-tree/filesystems` e-apfs | 既定で skip (`--eapfs` 時のみ)。RD17 分割の判断とセットで決めること。`--eapfs` 動作は /tmp で確認済み (値 `1`) |
+| `/device-tree/filesystems` e-apfs | 2026-12-28 に RD17 分割＋e-apfs ON で決定。v4 で適用済み (値 `1`、ドナーとバイト一致)。v3 は未分割テスト用に残す |
 | `/device-tree/chosen/dynamic-object-map` | added (phandle 191) |
 | `/device-tree/machine-timeouts` | added (phandle 192) |
 | 改名 watch-companion / gps-capable / uart2/gps compatible・device_type | **対象が N112 に存在しないため全て skip** (ログに記録)。N112 には `/product` の watch-companion / gps-capable も `/arm-io/uart2` 自体も無い (実測) |
@@ -177,8 +177,13 @@ JSON でも概ね読めるが、**phandle 値は JSON を見てはいけない**
 
 ## 6. 未解決点
 
-- **e-apfs / RD17 分割の判断**: `--eapfs` は既定 OFF のまま。
-  分割するかどうかの判断とセットで決めること (adaptation.md §1(b))。
+- **e-apfs / RD17 分割の判断**: 2026-12-28 に **RD17 分割＋e-apfs ON** で決定
+  （iPhone 7 前例と同じ組み合わせ）。v4 として適用済み
+  (`build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`、138,252 バイト、
+  SHA-256 `76359708b9bee75807acd6a18895d32816d4e6727b8f8dbdbb66810334e764df`、
+  独立検証 11 PASS / 0 FAIL)。v3 は未分割 Data でのテスト起動用に残してある。
+  v4 を未分割の Data で起動してはならない（keybagd が再起動する）。
+  RD17 分割の実行自体は実機工程で未実施（実行前に `bk_files` の事前カウントを行うこと）。
 - **v2 ドラフトへのマージ**: 2026-12-28 に v3 として適用済み
   (`build/devicetree/DeviceTree.n112-ios18-draft-v3.bin`)。
   v2 ファイル自体は無変更で残してある。
