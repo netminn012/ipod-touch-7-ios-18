@@ -206,3 +206,43 @@ JSON でも概ね読めるが、**phandle 値は JSON を見てはいけない**
   429 は hard stop のため再試行していない。クォータ回復後または別アカウントで
   レビューを行い、指摘があればここに追記すること。
   なお本記録の検証 (§3) はスクリプトの自己検証とは別の独立した確認である。
+
+## DeepSeek review (2026-12-29, direct OpenRouter, paid)
+
+- Reviewer: `deepseek/deepseek-v4.1-flash-1214` via direct OpenRouter call
+  (runner `~/workspace/run-openrouter-review.py`, max_tokens 16000, cost
+  $0.00268). The model could NOT access the repo or files: it reviewed from
+  the document text pasted into the prompt. Full text:
+  `~/workspace/ipod18-review-deepseek-dtadd.md` (truncated mid-§3: the model
+  spent 13,548 of 16,000 tokens on reasoning, leaving ~2,500 text tokens).
+- Verdict: **NEEDS FIXES**.
+- Verified findings (checked against the real files by Muse after the review):
+  1. `serial-device` contradiction — REAL doc error. The doc claims
+     "移植プロパティ 17 件すべてドナーとバイト一致 (mismatch 0 件)"
+     (L129), but in the same section it documents `serial-device` as
+     retargeted: donor `0x3c` → N112 output `0x37` (L112, L117-119),
+     because the N112 `/arm-io/uart0` phandle is 55 (`0x37`). A retargeted
+     value cannot be "ドナーとバイト一致". Fix: say 16 properties
+     byte-match and `serial-device` alone is retargeted, or exclude
+     `serial-device` from the 17-count. The review also notes the "17 件"
+     count is only coherent if `ave reg` and `e-apfs` are silently
+     excluded; the doc does not state these exclusions.
+  2. v3→v4 +40-byte delta — REVIEW CLAIM REFUTED. The review argued one
+     4-byte `e-apfs` property should add only ~23-24 bytes under standard
+     FDT layout. Muse diffed the actual v3/v4 JSON copies
+     (`data/DeviceTree.n112-ios18-draft-v3.json` vs `-v4.json`): exactly
+     ONE difference exists, `/children[15]/properties/e-apfs` = 1, only
+     in v4. Sizes (138,212 → 138,252 B) and hashes
+     (`bb8364fd…`, `76359708…`) match the doc. So the doc's "diff is the
+     e-apfs addition only" is true at the semantic level; the 40-byte file
+     delta is dt_tool/Apple-DT serialization overhead for that one
+     property, not an extra change. The review's FDT-layout assumption
+     does not apply to this format.
+  3. Node-count arithmetic — review states it is internally consistent
+     (v2 206 nodes vs final 204, explained by the amcc-ctrr and
+     image4-allow-magazine-updates differences); the review text was cut
+     off mid-§3, so this is recorded as verified-from-text only.
+- Unverified (separate): everything needing the real binaries beyond the
+  JSON diff above; the review's later sections were truncated.
+- Fixes to apply: correct the "17 件すべてドナーとバイト一致" wording
+  (finding 1). No change needed for the +40-byte delta (finding 2 refuted).
