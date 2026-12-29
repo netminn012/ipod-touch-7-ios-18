@@ -378,3 +378,52 @@ device test exists.
   claims, the "no Darwin 22/23/24 source" claim, SPIN102 prelink-dict
   fields and addresses, N102 personality contents, §6 artefact claims.
 - Fixes to apply: items 2, 3, 4, 5, 6, 7 above.
+
+## DeepSeek review (2026-12-29, direct OpenRouter, paid; part A)
+
+- Reviewer: `deepseek/deepseek-v4.1-flash-1214` via direct OpenRouter call
+  (runner `~/workspace/run-openrouter-review.py`, max_tokens 16000, cost
+  $0.00194; succeeded on the 3rd attempt — two earlier attempts produced
+  empty text despite ~12,000 reasoning tokens). The model could NOT access
+  the repo or files: it reviewed from the document text pasted into the
+  prompt (part A = §1–§2.3 only). Full text:
+  `~/workspace/ipod18-review-deepseek-kexts-a.md`.
+- Verdict: **NEEDS FIXES**.
+- Verified findings (checked against the real doc by Muse after the review):
+  1. Candidate-count wording is inconsistent (L16 + table): "Checked 8
+     other kernelcaches (plus the N112 baseline, kc17 and the donor)"
+     but the table has 8 rows TOTAL including kc17 and Donor — i.e. 6
+     other + kc17 + donor = 8. Fix to "Checked 6 other kernelcaches
+     (plus kc17 and the donor, already known negative)" or list 8 others.
+     This also resolves the "8 vs 6 dirs" question from the part-B review:
+     8 = 6 candidates + kc17 + donor.
+  2. Hash table cell is not a SHA-256 (L24-26): the "KC decompressed
+     SHA-256" column for iPhone 8 contains "(decompressed 51,019,804 B)",
+     a byte count. The table also has only 6 rows — kc17 and donor hashes
+     are absent; say so if intentional, or add them.
+  3. "all 8 of those" is arithmetically wrong (L60-62): N112-only
+     occurrences are 1 N1SPI (the 4th) + 4 SPIN102 = 5, not 8. "All 8"
+     would be 4 N1SPI + 4 SPIN102, which includes the 3 shared N1SPI
+     occurrences. Fix to "all 5 of those" (or clarify the count).
+  4. "No Darwin 22/23/24 source" is overbroad as stated in §1: the pasted
+     table only supports "absent from the checked kernelcaches". The
+     summary-row version (L301, "in any of 8 kernelcaches checked") is
+     properly scoped; add the same qualifier to the §1 statement.
+  5. "wrong on both counts" is imprecise (L103): "4–5 segments" includes
+     5, so it is not strictly false; the real error is the inference that
+     code changes are required. Rephrase the rebuttal accordingly.
+  6. IOAccessoryManager discrepancy verified from the doc's own text
+     (L146-149): the fixup report lists it among CS42L81Audio's
+     dependencies, but the kext's 12-entry `OSBundleLibraries` contains
+     no IOAccessoryManager.
+  7. Segment/dependency arithmetic holds: 36,684+720=37,404;
+     16,300+600=16,900; 608+18,712+448=19,768, leaving 32 B for
+     `__mod_init_func`+`__mod_term_func` within the stated 19,800 B.
+     Dependency counts match (12 and 10 names). OK.
+  8. iPhone 7 never received iOS 16 — well-established. The exact maximum
+     "15.8.8" is unverified from the paste (recorded as such).
+- Unverified (separate): all segment layouts, sizes, `__LINKEDIT`
+  emptiness, `scratch` presence, dependency versions, symbol counts
+  (205/190, 0 missing), string-count table values and `__PRELINK_INFO`
+  locations, hashes, kext counts, xnu versions, build numbers.
+- Fixes to apply: items 1, 2, 3, 4, 5 above.
