@@ -1,0 +1,70 @@
+donor size: 45301760 kc17 size: 47792128
+donor segs: ['__BOOTDATA', '__DATA', '__DATA_CONST', '__KLD', '__KLDDATA', '__LAST', '__LASTDATA_CONST', '__LINKEDIT', '__LINKINFO', '__PLK_DATA_CONST', '__PLK_LINKEDIT', '__PLK_LLVM_COV', '__PLK_TEXT_EXEC', '__PRELINK_DATA', '__PRELINK_INFO', '__PRELINK_TEXT', '__TEXT', '__TEXT_EXEC']
+kc17 segs: ['__BOOTDATA', '__DATA', '__DATA_CONST', '__KLD', '__KLDDATA', '__LAST', '__LASTDATA_CONST', '__LINKEDIT', '__LINKINFO', '__PLK_DATA_CONST', '__PLK_LINKEDIT', '__PLK_LLVM_COV', '__PLK_TEXT_EXEC', '__PRELINK_DATA', '__PRELINK_INFO', '__PRELINK_TEXT', '__TEXT', '__TEXT_EXEC', 'extra 0', 'scratch']
+
+== segment diff (donor vs kc17) ==
+  __BOOTDATA: identical (524288 B)
+  __DATA: identical (147456 B)
+  __DATA_CONST: identical (1032192 B)
+  __KLD: identical (16384 B)
+  __KLDDATA: identical (16384 B)
+  __LAST: identical (16384 B)
+  __LASTDATA_CONST: identical (16384 B)
+  __LINKEDIT: identical (624016 B)
+  __LINKINFO: identical (294912 B)
+  __PLK_DATA_CONST: identical (3489792 B)
+  __PLK_LINKEDIT: identical (0 B)
+  __PLK_LLVM_COV: identical (0 B)
+  __PLK_TEXT_EXEC: 28 bytes differ in 3 runs: [(1543140, 8), (5445328, 12), (13810024, 8)]
+  __PRELINK_DATA: identical (1409024 B)
+  __PRELINK_INFO: SIZE DIFF donor=3096576 kc17=3407872
+  __PRELINK_TEXT: identical (6799360 B)
+  __TEXT: 60 bytes differ in 27 runs: [(16, 1), (20, 1), (3337, 2), (3345, 2), (3353, 2), (3361, 2), (3417, 2), (3425, 2), (3433, 2), (4928, 1), (4932, 1), (4936, 7)]
+  __TEXT_EXEC: 51 bytes differ in 9 runs: [(66664, 3), (1515572, 3), (1536628, 4), (1536633, 16), (1536652, 1), (1536655, 2), (1536658, 14), (5971680, 4), (5971732, 4)]
+  extra 0: ONLY in kc17 (vm=0xfffffff007c2c000 filesize=2162688)
+  scratch: ONLY in kc17 (vm=0xfffffff007e3c000 filesize=16384)
+
+bundle IDs: donor=227 kc17=243
+kc17 injected (vs donor): ['com.apple.audio.IOBorealisOwl', 'com.apple.driver.AppleAD81006', 'com.apple.driver.AppleBasebandN71', 'com.apple.driver.AppleBasebandPCIMAVControl', 'com.apple.driver.AppleBasebandPCIMAVPDP', 'com.apple.driver.AppleC26Charger', 'com.apple.driver.AppleCS35L26Amp', 'com.apple.driver.AppleCS42L71Audio', 'com.apple.driver.AppleChestnutDisplayPMU', 'com.apple.driver.AppleD2333PMU', 'com.apple.driver.AppleHIDTransportUART', 'com.apple.driver.AppleMaggieARCAudio', 'com.apple.driver.ApplePinotLCD', 'com.apple.driver.AppleProxDriver', 'com.apple.driver.AppleSN2400Charger', 'com.apple.driver.AppleVirtualMCA']
+kc17 removed (vs donor): []
+
+== SEP / biometric kext versions (CFBundleVersion, DTPlatformVersion, DTPlatformBuild, LoadAddr, ExecSize) ==
+  com.apple.driver.AppleBiometricSensor
+    donor=('2', '17.7', '21H2', '0xfffffff0054fad00', 44293)
+    kc17 =('2', '17.7', '21H2', '0xfffffff0054fad00', 44293)
+  com.apple.driver.AppleBiometricServices
+    donor=('1', '17.7', '21H2', '0xfffffff0059d6440', 3366)
+    kc17 =('1', '17.7', '21H2', '0xfffffff0059d6440', 3366)
+  com.apple.driver.AppleMesaSEPDriver
+    donor=('100.99', '17.7', '21H2', '0xfffffff00572c700', 28907)
+    kc17 =('100.99', '17.7', '21H2', '0xfffffff00572c700', 28907)
+  com.apple.iokit.AppleSEPGenericTransfer
+    donor=('1', '17.7', '21H2', '0xfffffff005728040', 4712)
+    kc17 =('1', '17.7', '21H2', '0xfffffff005728040', 4712)
+  com.apple.iokit.IOBiometricFamily
+    donor=('1', '17.7', '21H2', '0xfffffff0057292c0', 13336)
+    kc17 =('1', '17.7', '21H2', '0xfffffff0057292c0', 13336)
+  com.apple.driver.AppleSEPManager
+    donor=('1.0.1', '17.7', '21H2', '0xfffffff005605cc0', 88992)
+    kc17 =('1.0.1', '17.7', '21H2', '0xfffffff005605cc0', 88992)
+  com.apple.driver.AppleSEPKeyStore
+    donor=('2', '17.7', '21H2', '0xfffffff0056b6a40', 18788)
+    kc17 =('2', '17.7', '21H2', '0xfffffff0056b6a40', 18788)
+
+== N112 10 kext versions in kc17 ==
+  com.apple.audio.IOBorealisOwl: ('200.5', '17.7', '21H2', '0xfffffff007d5fac0', 43469)
+  com.apple.driver.AppleAD81006: ('640.8', '16.6', '20G69', '0xfffffff007d059c0', 3352)
+  com.apple.driver.AppleC26Charger: ('1.0.1', '16.6', '20G67', '0xfffffff007d36a00', 10238)
+  com.apple.driver.AppleChestnutDisplayPMU: ('1', '16.6', '20G64', '0xfffffff007cc6a00', 2043)
+  com.apple.driver.AppleD2333PMU: ('1.0.1', '15.8', '19H402', '0xfffffff007c2fa80', 7726)
+  com.apple.driver.ApplePinotLCD: ('1.0.0', '16.6', '20G64', '0xfffffff007cd7e40', 1738)
+  com.apple.driver.AppleSN2400Charger: ('1.0.1', '15.8', '19H402', '0xfffffff007c49c80', 4293)
+  com.apple.driver.AppleVirtualMCA: ('1', '15.8', '19H402', '0xfffffff007c61b00', 6272)
+  com.apple.driver.AppleProxDriver: ('19', '16.6', '20G67', '0xfffffff007d17b00', 4272)
+  com.apple.driver.AppleTopCaseActuatorHIDDriver: ('7150.1', '17.7', '21H2', None, None)
+
+== iPhone 7-specific 4 kext versions in kc17 ==
+  com.apple.driver.AppleCS42L71Audio: ('550.3', '15.8', '19H402', '0xfffffff007e13ac0', 10811)
+  com.apple.driver.AppleCS35L26Amp: ('640.8', '16.6', '20G69', '0xfffffff007ce84c0', 8208)
+  com.apple.driver.AppleMaggieARCAudio: ('550.3', '15.8', '19H402', '0xfffffff007c77d00', 83519)
+  com.apple.driver.AppleHIDTransportUART: ('5100.32', '15.8', '19H402', '0xfffffff007ca4740', 11105)

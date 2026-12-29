@@ -1,0 +1,17 @@
+dt_add17_n112: /device-tree/product:watch-companion not present, nothing to rename
+dt_add17_n112: /device-tree/product:gps-capable not present, nothing to rename
+dt_add17_n112: /device-tree/arm-io/uart2/gps:compatible not present (no such node), nothing to rename
+dt_add17_n112: /device-tree/arm-io/uart2/gps:device_type not present (no such node), nothing to rename
+dt_add17_n112: /device-tree/chosen/dynamic-object-map already present, kept
+dt_add17_n112: /device-tree/machine-timeouts already present, kept
+dt_add17_n112: added /device-tree:device-tree-tag
+dt_add17_n112: added /device-tree/filesystems:e-apfs
+dt_add17_n112: added /device-tree/product:app-macho-architecture
+dt_add17_n112: added /device-tree/product:partition-style
+dt_add17_n112: added /device-tree/defaults:trm-enabled
+dt_add17_n112: added /device-tree/defaults:trm-profile
+dt_add17_n112: added /device-tree/chosen:cl4-entropy
+dt_add17_n112: added /device-tree/chosen:host-os-information
+dt_add17_n112: replaced /device-tree/arm-io/ave:reg
+dt_add17_n112: output build/devicetree/DeviceTree.n112-ios17-draft-v3.bin (137648 bytes, nodes=206)
+dt_add17_n112: VERIFY OK

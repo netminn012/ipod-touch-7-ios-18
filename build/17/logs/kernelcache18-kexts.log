@@ -1,0 +1,229 @@
+   • Kexts                     count=228
+0x0: com.apple.driver.AppleBSDKextStarterTMPFS
+0x0: com.apple.driver.AppleBSDKextStarterVPN
+0x0: com.apple.driver.AppleHIDKeyboardEmbedded (1.2.0a3)
+0x0: com.apple.driver.AppleStorageDrivers
+0x0: com.apple.driver.AppleTopCaseDriverV2
+0x0: com.apple.driver.SCSIDeviceSpecifics (556)
+0x0: com.apple.driver.USBStorageDeviceSpecifics
+0x0: com.apple.driver.usb.AppleUSBHostPlatformProperties
+0x0: com.apple.driver.usb.IOUSBHostHIDDeviceSafeBoot
+0x0: com.apple.iokit.IOHIDEventDriver
+0x0: com.apple.iokit.IOHIDEventDriverSafeBoot
+0xfffffff005130000: com.apple.kpi.bsd (24.6.0)
+0xfffffff005130080: com.apple.kpi.libkern
+0xfffffff005130100: com.apple.kpi.mach
+0xfffffff005130180: com.apple.kpi.iokit
+0xfffffff005130200: com.apple.kpi.private
+0xfffffff005130280: com.apple.kpi.unsupported
+0xfffffff005130300: com.apple.iokit.IONetworkingFamily
+0xfffffff005131b40: com.apple.driver.mDNSOffloadUserClient-Embedded (1.0.1b8)
+0xfffffff005133380: com.apple.iokit.IOSkywalkFamily
+0xfffffff005136380: com.apple.iokit.IOSlowAdaptiveClockingFamily
+0xfffffff005137080: com.apple.iokit.IOStorageFamily
+0xfffffff005139040: com.apple.iokit.IOReportFamily (47)
+0xfffffff005139b40: com.apple.driver.AppleARMPlatform
+0xfffffff005149ac0: com.apple.iokit.IOTimeSyncFamily
+0xfffffff005154ec0: com.apple.iokit.CoreAnalyticsFamily (1)
+0xfffffff005158c80: com.apple.kpi.dsep
+0xfffffff005158d00: com.apple.driver.ApplePMGR
+0xfffffff0051683c0: com.apple.kec.corecrypto
+0xfffffff0051816c0: com.apple.iokit.IOCryptoAcceleratorFamily
+0xfffffff005182240: com.apple.kext.CoreTrust
+0xfffffff005183d40: com.apple.security.AppleImage4
+0xfffffff005192200: com.apple.driver.AppleMobileFileIntegrity
+0xfffffff00519f200: com.apple.iokit.IOSurface
+0xfffffff0051a5340: com.apple.driver.IODARTFamily
+0xfffffff0051a7a00: com.apple.driver.AppleM2ScalerCSCDriver (265.0.0)
+0xfffffff0052273c0: com.apple.driver.AppleIISController (440.2)
+0xfffffff005228340: com.apple.driver.AppleAudioClockLibs (420.3)
+0xfffffff005228b40: com.apple.iokit.IOHDCPFamily
+0xfffffff00522eb80: com.apple.kec.Libm
+0xfffffff005235800: com.apple.iokit.IOAudio2Family
+0xfffffff005236480: com.apple.iokit.IOCECFamily
+0xfffffff005236e80: com.apple.iokit.IOAVFamily
+0xfffffff00525bc80: com.apple.iokit.IOMobileGraphicsFamily (343.0.0)
+0xfffffff005264f80: com.apple.AUC
+0xfffffff005265ec0: com.apple.driver.AppleMobileDispH9P (140.0)
+0xfffffff005278580: com.apple.driver.AppleSamsungSPI
+0xfffffff005279800: com.apple.iokit.IOHIDFamily (2.0.0)
+0xfffffff00527fc80: com.apple.driver.IOSlaveProcessor
+0xfffffff005280340: com.apple.driver.AppleA7IOP
+0xfffffff005281700: com.apple.driver.RTBuddy
+0xfffffff00528b640: com.apple.driver.AppleFirmwareUpdateKext
+0xfffffff00528c540: com.apple.driver.AppleSPU
+0xfffffff005293380: com.apple.driver.AppleEmbeddedLightSensor (1.0.0d1)
+0xfffffff005298f40: com.apple.driver.AppleS5L8920XPWM
+0xfffffff005299840: com.apple.driver.AppleEmbeddedAudioLibs
+0xfffffff00529e680: com.apple.driver.ExclavesAudioKext (240.34)
+0xfffffff0052a2080: com.apple.driver.IISAudioIsolatedStreamECProxy (440.17)
+0xfffffff0052a2b40: com.apple.iokit.AppleARMIISAudio
+0xfffffff0052a8940: com.apple.driver.AppleEmbeddedAudio (840.26)
+0xfffffff0052b0480: com.apple.driver.AppleAOPVoiceTrigger (440.4)
+0xfffffff0052b40c0: com.apple.driver.AppleInputDeviceSupport
+0xfffffff0052b6a00: com.apple.iokit.IOSerialFamily
+0xfffffff0052b7480: com.apple.driver.AppleOnboardSerial
+0xfffffff0052b94c0: com.apple.iokit.IOAccessoryManager
+0xfffffff0052dae00: com.apple.driver.AppleARMPMU
+0xfffffff0052de1c0: com.apple.driver.AppleEmbeddedTempSensor
+0xfffffff0052e14c0: com.apple.driver.AppleSMC
+0xfffffff0052eb340: com.apple.driver.AppleHIDTransport
+0xfffffff0052f6a80: com.apple.driver.AppleHIDTransportSPI
+0xfffffff0052ff1c0: com.apple.filesystems.lifs
+0xfffffff005302f80: com.apple.iokit.IOGPUFamily (104.6.4)
+0xfffffff00530c200: com.apple.AGXG9P (328.5)
+0xfffffff005319240: com.apple.driver.AppleIPAppender
+0xfffffff005319f40: com.apple.driver.AppleMultitouchSPI (8140.8)
+0xfffffff00531ed80: com.apple.driver.AppleBiometricSensor (2)
+0xfffffff00532a200: com.apple.driver.AppleUSBHostMergeProperties
+0xfffffff00532a880: com.apple.driver.usb.AppleUSBCommon
+0xfffffff00532b2c0: com.apple.iokit.IOUSBHostFamily
+0xfffffff00533e0c0: com.apple.driver.usb.AppleUSBHostPacketFilter
+0xfffffff00533f240: com.apple.driver.AppleS5L8960XDART
+0xfffffff005340640: com.apple.driver.DiskImages
+0xfffffff0053417c0: com.apple.driver.DiskImages.KernelBacked
+0xfffffff005342100: com.apple.driver.DiskImages.RAMBackingStore
+0xfffffff005342740: com.apple.driver.AppleJPEGDriver (7.6.10)
+0xfffffff005351080: com.apple.driver.ApplePencilDriver (33)
+0xfffffff005352380: com.apple.driver.AppleCSEmbeddedAudio
+0xfffffff0053531c0: com.apple.iokit.IOPortFamily
+0xfffffff0053534c0: com.apple.iokit.IOMikeyBusFamily
+0xfffffff005355180: com.apple.driver.AppleTriStar
+0xfffffff005359340: com.apple.driver.AppleEmbeddedMikeyBus
+0xfffffff00535b940: com.apple.driver.AppleMikeyBusAudio (400.2.1)
+0xfffffff00535fc80: com.apple.driver.AppleCS42L83Audio
+0xfffffff005360bc0: com.apple.iokit.IODisplayPortFamily
+0xfffffff005372980: com.apple.driver.AppleDPDisplay
+0xfffffff0053775c0: com.apple.driver.AppleMultitouchDriver
+0xfffffff00537d000: com.apple.driver.AppleGPIOICController
+0xfffffff00537e5c0: com.apple.driver.AppleS5L8940XI2C (1.0.0d2)
+0xfffffff00537f440: com.apple.driver.AppleEmbeddedUSB
+0xfffffff005380b00: com.apple.driver.usb.networking (5.0.0)
+0xfffffff005381300: com.apple.driver.usb.AppleUSBHostCompositeDevice
+0xfffffff005381f00: com.apple.driver.usb.cdc
+0xfffffff005382680: com.apple.driver.usb.cdc.ncm
+0xfffffff005383ac0: com.apple.iokit.IOUSBDeviceFamily
+0xfffffff005388580: com.apple.driver.AppleUSBEthernetDevice
+0xfffffff005389780: com.apple.plugin.IOgPTPPlugin
+0xfffffff0053aa780: com.apple.driver.FairPlayIOKit (72.13.0)
+0xfffffff0053f64c0: com.apple.driver.AppleD5500 (220.9.0)
+0xfffffff00542e0c0: com.apple.driver.AppleOrion
+0xfffffff005430880: com.apple.driver.AppleSEPManager
+0xfffffff0054480c0: com.apple.driver.AppleSSE
+0xfffffff005449e80: com.apple.driver.ASIOKit
+0xfffffff005452500: com.apple.kec.Compression
+0xfffffff005452980: com.apple.driver.AppleS8000DWI
+0xfffffff005453180: com.apple.iokit.IOSCSIArchitectureModelFamily
+0xfffffff005454c80: com.apple.iokit.IOSCSIBlockCommandsDevice
+0xfffffff005455940: com.apple.iokit.IOUserEthernet
+0xfffffff005456c00: com.apple.driver.AppleUSBAudio
+0xfffffff00545a6c0: com.apple.driver.DiskImages.UDIFDiskImage
+0xfffffff00545e080: com.apple.driver.AppleLMBacklight
+0xfffffff00545eb00: com.apple.driver.AppleMAX98357Amp
+0xfffffff00545f240: com.apple.iokit.IOPCIFamily
+0xfffffff0054654c0: com.apple.iokit.IOUSBMassStorageDriver
+0xfffffff005468640: com.apple.driver.AppleUSBCardReader
+0xfffffff005469f80: com.apple.driver.usb.IOUSBHostHIDDevice
+0xfffffff00546b9c0: com.apple.driver.AppleSynopsysMIPIDSI
+0xfffffff00546e700: com.apple.driver.AppleEmbeddedGPS
+0xfffffff00546f100: com.apple.driver.AppleSerialShim
+0xfffffff00546f880: com.apple.driver.AppleHurricaneErrorHandler
+0xfffffff005470a00: com.apple.nke.ppp (1.9)
+0xfffffff005472b00: com.apple.nke.l2tp
+0xfffffff005473b40: com.apple.driver.AppleSynopsysOTGDevice
+0xfffffff005477c00: com.apple.driver.AppleUSBTopCaseDriver (8130.2.2)
+0xfffffff005478380: com.apple.driver.AppleUSBMassStorageInterfaceNub
+0xfffffff005478bc0: com.apple.driver.AppleALSColorSensor
+0xfffffff00547cb00: com.apple.IOTextEncryptionFamily
+0xfffffff00547d340: com.apple.driver.usb.AppleUSBHub
+0xfffffff0054820c0: com.apple.iokit.IONetworkFamily
+0xfffffff0054826c0: com.apple.AGXFirmwareKextRTBuddy
+0xfffffff005483040: com.apple.AGXFirmwareKextG9PRTBuddy
+0xfffffff005527ac0: com.apple.driver.usb.AppleUSBHostiOSDevice
+0xfffffff005528880: com.apple.driver.AppleUSBMike
+0xfffffff00552a480: com.apple.driver.AppleMobileApNonce
+0xfffffff00552c340: com.apple.driver.AppleEffaceableStorage
+0xfffffff00552de00: com.apple.driver.AppleSEPKeyStore
+0xfffffff005532940: com.apple.driver.DiskImages.FileBackingStore
+0xfffffff005533100: com.apple.driver.ApplePMP
+0xfffffff005534c40: com.apple.driver.AppleS5L8960XNCO
+0xfffffff0055352c0: com.apple.iokit.IOStreamFamily
+0xfffffff005535b80: com.apple.driver.AppleHIDKeyboard
+0xfffffff005537340: com.apple.driver.AppleTopCaseHIDEventDriver
+0xfffffff0055397c0: com.apple.kec.pthread
+0xfffffff00553a4c0: com.apple.driver.driverkit.serial (6.0.0)
+0xfffffff00553ae80: com.apple.driver.AppleStockholmControl
+0xfffffff00553fcc0: com.apple.driver.AppleSamsungSerial
+0xfffffff005540400: com.apple.driver.AppleBSDKextStarter (3)
+0xfffffff005540a40: com.apple.driver.AppleT8010SmartIO
+0xfffffff005545ac0: com.apple.driver.AppleT8010SOCTuner
+0xfffffff005546440: com.apple.driver.usb.cdc.ecm
+0xfffffff005546e40: com.apple.driver.AppleARMWatchdogTimer
+0xfffffff0055487c0: com.apple.filesystems.apfs (2332.140.13)
+0xfffffff005593880: com.apple.kext.AppleMatch
+0xfffffff005593e00: com.apple.driver.AppleANXDPTX
+0xfffffff0055a1000: com.apple.driver.AppleEffaceableBlockDevice
+0xfffffff0055a1700: com.apple.driver.AppleS8000AES
+0xfffffff0055a3040: com.apple.driver.AppleUSBDeviceAudioController
+0xfffffff0055a39c0: com.apple.iokit.AppleSEPGenericTransfer
+0xfffffff0055a4c00: com.apple.iokit.IOBiometricFamily
+0xfffffff0055a8040: com.apple.driver.AppleMesaSEPDriver (100.99)
+0xfffffff0055af700: com.apple.driver.AppleBluetooth
+0xfffffff0055aff00: com.apple.driver.AppleGameControllerPersonality (12.6.1)
+0xfffffff0055b0680: com.apple.driver.usb.ethernet.asix
+0xfffffff0055b1d00: com.apple.driver.corecapture
+0xfffffff0055b84c0: com.apple.driver.ApplePIODMA
+0xfffffff0055b9480: com.apple.driver.AppleEmbeddedPCIE
+0xfffffff0055bf880: com.apple.driver.AppleOLYHAL
+0xfffffff0055c4c40: com.apple.driver.AppleBasebandPCI
+0xfffffff0055cae40: com.apple.driver.AppleSEPCredentialManager
+0xfffffff0055dc4c0: com.apple.driver.AppleBasebandPCIICEControl
+0xfffffff0055dee00: com.apple.driver.AppleBasebandPCIICEPDP
+0xfffffff0055dfdc0: com.apple.driver.AppleAVE2 (803.73.3)
+0xfffffff005686640: com.apple.driver.AppleInterruptController
+0xfffffff005687380: com.apple.driver.AppleAuthCP
+0xfffffff00568b5c0: com.apple.driver.AppleSPUSphere
+0xfffffff00568bd80: com.apple.security.sandbox (300.0)
+0xfffffff005851700: com.apple.driver.AppleT8010PMGR
+0xfffffff0058528c0: com.apple.driver.AppleHDQGasGaugeControl
+0xfffffff005854b40: com.apple.driver.AppleT8010PCIe
+0xfffffff0058565c0: com.apple.driver.AppleH9CameraInterface (7.8.0)
+0xfffffff00585e9c0: com.apple.driver.usb.serial
+0xfffffff00585f200: com.apple.driver.usb.cdc.acm
+0xfffffff00585fa00: com.apple.driver.AppleAE2Audio
+0xfffffff005860e80: com.apple.driver.AppleTemperatureSensor
+0xfffffff005862440: com.apple.iokit.IOGameControllerFamily
+0xfffffff005864380: com.apple.driver.AppleNANDConfigAccess
+0xfffffff005864940: com.apple.iokit.IONVMeFamily
+0xfffffff005875200: com.apple.driver.usb.AppleUSBEHCI
+0xfffffff00587d880: com.apple.driver.AppleUSBHSIC
+0xfffffff00587f540: com.apple.driver.usb.AppleUSBOHCI
+0xfffffff005882140: com.apple.driver.AppleEmbeddedUSBHost
+0xfffffff005882d00: com.apple.driver.usb.AppleUSBHostT7000
+0xfffffff005886300: com.apple.driver.AppleT8010PMPFirmware
+0xfffffff005886d40: com.apple.driver.IOAudioCodecs
+0xfffffff005889bc0: com.apple.driver.DiskImages.ReadWriteDiskImage
+0xfffffff00588a180: com.apple.AppleFSCompression.AppleFSCompressionTypeZlib
+0xfffffff00588e980: com.apple.driver.AppleCS46L10Audio
+0xfffffff00588ff40: com.apple.driver.AppleUSBDeviceNCM
+0xfffffff0058910c0: com.apple.driver.AppleDialogPMU
+0xfffffff005891c40: com.apple.driver.AppleD2365PMU
+0xfffffff005893b40: com.apple.filesystems.hfs.kext (683.120.3)
+0xfffffff00589fd40: com.apple.driver.AppleM68Buttons
+0xfffffff0058a5540: com.apple.driver.AppleUSBDeviceMux
+0xfffffff0058a6ec0: com.apple.driver.AppleAOPAudio
+0xfffffff0058b3c00: com.apple.iokit.IOAccessoryPortUSB
+0xfffffff0058b47c0: com.apple.driver.AppleA7IOP-AKFWrap-v2
+0xfffffff0058b55c0: com.apple.filesystems.tmpfs
+0xfffffff0058b6280: com.apple.driver.AppleUSBEthernetHost (8.1.1)
+0xfffffff0058b7400: com.apple.driver.AppleActuatorDriver
+0xfffffff0058b9040: com.apple.driver.AppleT8010CLPC
+0xfffffff0058bffc0: com.apple.driver.AppleIDAMInterface
+0xfffffff0058c0c00: com.apple.driver.AppleT8010PDMAudio (700.3)
+0xfffffff0058c2500: com.apple.driver.AppleT8010
+0xfffffff0058c4500: com.apple.driver.AppleDiagnosticDataAccessReadOnly
+0xfffffff0058c4cc0: com.apple.driver.AppleLockdownMode
+0xfffffff0058c9780: com.apple.driver.AppleBiometricServices
+0xfffffff0058ca4c0: com.apple.driver.AppleBasebandD101
+0xfffffff0058cfac0: com.apple.driver.AppleS5L8960XUSB
+0xfffffff0058d0500: com.apple.driver.AppleDiskImages2 (385.140.4)

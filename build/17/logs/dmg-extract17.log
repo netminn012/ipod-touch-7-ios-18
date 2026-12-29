@@ -1,0 +1,8 @@
+partitions:
+  MBR sectors=1 chunks=1
+  Primary GPT Header sectors=1 chunks=1
+  Primary GPT Table sectors=32 chunks=1
+  Apple_APFS sectors=11718656 chunks=3858
+  Backup GPT Table sectors=32 chunks=1
+  Backup GPT Header sectors=1 chunks=1
+wrote build/17/root17.dmg

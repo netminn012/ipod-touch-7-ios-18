@@ -1,0 +1,20 @@
+total=6859455047 bytes (6.86 GB)
+entries=57
+  Firmware/044-17392-018.dmg.trustcache  method=8 csize=5933 usize=6097
+  Firmware/044-17597-018.dmg.trustcache  method=8 csize=54032 usize=59543
+  Firmware/044-18038-018.dmg.trustcache  method=8 csize=742 usize=767
+  Firmware/044-18090-018.dmg.trustcache  method=8 csize=1745 usize=1871
+  Firmware/044-18147-018.dmg.trustcache  method=8 csize=5760 usize=5921
+  Firmware/all_flash/DeviceTree.j171ap.im4p  method=8 csize=33574 usize=33559
+  Firmware/all_flash/DeviceTree.j172ap.im4p  method=8 csize=34210 usize=34203
+  Firmware/all_flash/sep-firmware.j171.RELEASE.im4p  method=8 csize=1360797 usize=1360382
+  Firmware/all_flash/sep-firmware.j171.RELEASE.im4p.plist  method=8 csize=313 usize=474
+  Firmware/all_flash/sep-firmware.j172.RELEASE.im4p  method=8 csize=1360797 usize=1360382
+  Firmware/all_flash/sep-firmware.j172.RELEASE.im4p.plist  method=8 csize=314 usize=474
+  Firmware/dfu/iBEC.ipad7c.RELEASE.im4p  method=8 csize=563919 usize=563744
+  Firmware/dfu/iBEC.ipad7c.RELEASE.im4p.plist  method=8 csize=247 usize=331
+  Firmware/dfu/iBSS.ipad7c.RELEASE.im4p  method=8 csize=563919 usize=563744
+  Firmware/dfu/iBSS.ipad7c.RELEASE.im4p.plist  method=8 csize=249 usize=331
+  kernelcache.release.ipad7c  method=8 csize=15870511 usize=15893152
+wrote /home/hatch/workspace/ipod-touch7-ios18-port/build/17/kernelcache.release.ipad7c (15893152 bytes)
+wrote /home/hatch/workspace/ipod-touch7-ios18-port/build/17/BuildManifest.plist (389220 bytes)

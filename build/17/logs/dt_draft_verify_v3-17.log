@@ -1,0 +1,27 @@
+PASS roundtrip-v3-17 size=137648
+PASS roundtrip-v2 size=137032
+PASS roundtrip-donor17 size=157904
+PASS v3-17-parse-end end=137648/137648
+PASS phandle-no-dup nodes-with-phandle=206 max=206
+PASS node-count nodes=206 (v2=206)
+PASS prop17 /device-tree:device-tree-tag 
+PASS prop17 /device-tree/filesystems:e-apfs 
+PASS prop17 /device-tree/product:app-macho-architecture 
+PASS prop17 /device-tree/product:partition-style 
+PASS prop17 /device-tree/defaults:trm-enabled 
+PASS prop17 /device-tree/defaults:trm-profile 
+PASS prop17 /device-tree/chosen:cl4-entropy 
+PASS prop17 /device-tree/chosen:host-os-information 
+PASS prop17 /device-tree/arm-io/ave:reg 
+PASS dtadd-17-props-total matched=9/9
+PASS ave-reg-5th entries=5 5th=0x7c00000/0xc000 all=['0x7d00000/0x300000', '0x7c80000/0x80000', '0x7cc0000/0x1000', '0xe088000/0x4000', '0x7c00000/0xc000']
+PASS eapfs-value-matches-donor17 v3-17=b'\x01\x00\x00\x00' donor17=b'\x01\x00\x00\x00'
+PASS v2-nodes-all-present missing=[]
+PASS added-nodes-expected added=[]
+PASS no-unexpected-prop-changes unexpected=[]
+INFO changed-existing-props=1 ['/device-tree/arm-io/ave:reg']
+PASS model-compatible-unchanged 
+INFO serial-device present in v3-17: False
+INFO size v2=137032 v3-17=137648 delta=616 bytes
+
+22 PASS / 0 FAIL

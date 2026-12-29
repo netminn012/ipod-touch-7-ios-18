@@ -1,0 +1,58 @@
+17 donor: 227  18 donor: 228  kc17: 243
+17 only (vs 18): ['com.apple.driver.AppleTopCaseActuatorHIDDriver']
+18 only (vs 17): ['com.apple.driver.ApplePIODMA', 'com.apple.iokit.IOGameControllerFamily']
+kc17 only (vs 17 donor): ['com.apple.audio.IOBorealisOwl', 'com.apple.driver.AppleAD81006', 'com.apple.driver.AppleBasebandN71', 'com.apple.driver.AppleBasebandPCIMAVControl', 'com.apple.driver.AppleBasebandPCIMAVPDP', 'com.apple.driver.AppleC26Charger', 'com.apple.driver.AppleCS35L26Amp', 'com.apple.driver.AppleCS42L71Audio', 'com.apple.driver.AppleChestnutDisplayPMU', 'com.apple.driver.AppleD2333PMU', 'com.apple.driver.AppleHIDTransportUART', 'com.apple.driver.AppleMaggieARCAudio', 'com.apple.driver.ApplePinotLCD', 'com.apple.driver.AppleProxDriver', 'com.apple.driver.AppleSN2400Charger', 'com.apple.driver.AppleVirtualMCA']
+17 donor only (vs kc17): []
+
+== N112 必要 10 件 ==
+  IOBorealisOwl              17donor=ABSENT       18donor=ABSENT       kc17=ABSENT
+  AD81006                    17donor=ABSENT       18donor=ABSENT       kc17=640.8
+  C26Charger                 17donor=ABSENT       18donor=ABSENT       kc17=1.0.1
+  ChestnutDisplayPMU         17donor=ABSENT       18donor=ABSENT       kc17=1
+  D2333PMU                   17donor=ABSENT       18donor=ABSENT       kc17=1.0.1
+  PinotLCD                   17donor=ABSENT       18donor=ABSENT       kc17=1.0.0
+  SN2400Charger              17donor=ABSENT       18donor=ABSENT       kc17=1.0.1
+  VirtualMCA                 17donor=ABSENT       18donor=ABSENT       kc17=1
+  ProxDriver                 17donor=ABSENT       18donor=ABSENT       kc17=19
+  TopCaseActuatorHIDDriver   17donor=             18donor=ABSENT       kc17=7150.1
+
+== SEP / biometric ==
+  com.apple.driver.AppleBiometricSensor                        17=2          18=2          kc17=2
+  com.apple.driver.AppleBiometricServices                      17=           18=           kc17=1
+  com.apple.driver.AppleMesaSEPDriver                          17=100.99     18=100.99     kc17=100.99
+  com.apple.driver.AppleSEPCredentialManager                   17=           18=           kc17=1.0
+  com.apple.driver.AppleSEPKeyStore                            17=           18=           kc17=2
+  com.apple.driver.AppleSEPManager                             17=           18=           kc17=1.0.1
+  com.apple.iokit.AppleSEPGenericTransfer                      17=           18=           kc17=1
+  com.apple.iokit.IOBiometricFamily                            17=           18=           kc17=1
+
+== iPhone 7 専用（prebuilt 評価 §3.3 の 4 件） ==
+  com.apple.driver.AppleCS42L71Audio                      17=ABSENT     18=ABSENT     kc17=550.3
+  com.apple.driver.AppleCS35L26Amp                        17=ABSENT     18=ABSENT     kc17=640.8
+  com.apple.driver.AppleMaggieARCAudio                    17=ABSENT     18=ABSENT     kc17=550.3
+  com.apple.driver.AppleHIDTransportUART                  17=ABSENT     18=ABSENT     kc17=5100.32
+
+== バージョンが 17 と 18 で異なるもの（抜粋・件数） ==
+  22 件がバージョン違い
+  com.apple.AGXG9P                                             17=282.14 18=328.5
+  com.apple.driver.AppleAOPVoiceTrigger                        17=346.6 18=440.4
+  com.apple.driver.AppleAVE2                                   17=760.31.1 18=803.73.3
+  com.apple.driver.AppleAudioClockLibs                         17=340.8 18=420.3
+  com.apple.driver.AppleD5500                                  17=220.6.1 18=220.9.0
+  com.apple.driver.AppleDiskImages2                            17=276.120.7 18=385.140.4
+  com.apple.driver.AppleEmbeddedAudio                          17=740.41 18=840.26
+  com.apple.driver.AppleGameControllerPersonality              17=11.6.2 18=12.6.1
+  com.apple.driver.AppleIISController                          17=340.1 18=440.2
+  com.apple.driver.AppleJPEGDriver                             17=6.6.2 18=7.6.10
+  com.apple.driver.AppleMikeyBusAudio                          17= 18=400.2.1
+  com.apple.driver.AppleMultitouchSPI                          17=7150.1 18=8140.8
+  com.apple.driver.ApplePencilDriver                           17=28 18=33
+  com.apple.driver.AppleT8010PDMAudio                          17=640.1 18=700.3
+  com.apple.driver.AppleUSBTopCaseDriver                       17= 18=8130.2.2
+  com.apple.driver.ExclavesAudioKext                           17= 18=240.34
+  com.apple.driver.FairPlayIOKit                               17=71.10.0 18=72.13.0
+  com.apple.driver.IISAudioIsolatedStreamECProxy               17=346.4 18=440.17
+  com.apple.filesystems.apfs                                   17=2236.140.6 18=2332.140.13
+  com.apple.filesystems.hfs.kext                               17=650.140.2 18=683.120.3
+  com.apple.iokit.IOGPUFamily                                  17=93.40.3 18=104.6.4
+  com.apple.kpi.bsd                                            17=23.6.0 18=24.6.0
