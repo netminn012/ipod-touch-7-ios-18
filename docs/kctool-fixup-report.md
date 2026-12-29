@@ -2,19 +2,18 @@
 
 Date: 2026-12-28. Workstream 2 of the iPod touch 7 (N112AP / iPod9,1, A10, 2 GB)
 iOS 18 port. VM-only work; no device connection, no wipe/restore/erase.
-Code: `tools/kc-tool/kctool.c` (2,028 → 2,448 lines). Do not commit (per task).
+Code: `tools/kc-tool/kctool.c` (2,051 → 2,448 lines in 0c451f0; 2,506 lines after the 2026-12-29 review fixes). Committed (see §7).
 
 ## 1. Results — before / after
 
 | Verification | Before (2026-12-28 baseline) | After (this work) | Resolved |
 |---|---|---|---|
-| A — iPhone 7 repro, 13 targets, 241 kexts | 192 unique unresolved, 310 lines | **102 unique unresolved, 126 lines** | 90 values, 184 slot occurrences |
-| B — N112, stock+10, 238 kexts | 53 unique unresolved, 71 lines | **42 unique unresolved, 58 lines** | 11 values, 13 slot occurrences |
+| A — iPhone 7 repro, 13 targets, 241 kexts | 192 unique unresolved, 310 lines | **105 unique unresolved, 178 lines** | 87 values, 132 slot occurrences (vs baseline) |
+| B — N112, stock+10, 238 kexts | 53 unique unresolved, 71 lines | **30 unique unresolved, 46 lines** | 23 values, 25 slot occurrences (vs baseline) |
 
-Kext counts are unchanged (A: 241, B: 238); the in-memory verification still
-passes for both outputs ("Verification passed"). Clean mode (no
-`KCTOOL_ALLOW_UNRESOLVED`) still refuses output: exit 1, no file written,
-`Phase 2 left 126 fixups unresolved; refusing output`.
+Kext counts are unchanged (A: 241, B: 238); the in-memory verification still passes for both outputs ("Verification passed"). Clean mode (no `KCTOOL_ALLOW_UNRESOLVED`) still refuses output: exit 1, no file written, `Phase 2 left 178 fixups unresolved; refusing output`.
+
+Update 2026-12-29 (Antigravity review fixes, `tools/kc-tool/kctool.c` 2,448 → 2,506 lines): the STR x fix resolved 11 values in phase 1 in both A and B (the 12 `__DATA` zero-region values, §3). The stricter vtable rules cost A 21 values (20 referenced from CS42L71Audio — an iPhone 7-only kext, not in the N112 target set — plus 1 AppleHIDTransportUART extrapolation) and gained 7, for a net 102 → 105 unique (126 → 178 lines). B lost nothing and improved 42 → 30 unique (58 → 46 lines). The A occurrence count grew because the 20 CS42L71Audio values carry 4 slots each (17 values × 4 slots = 68 of the 178 lines).
 
 ### Exact commands (run from `build/scratch/`)
 
@@ -22,21 +21,22 @@ passes for both outputs ("Verification passed"). Clean mode (no
 # build
 cc -O2 -Wall -Wextra -Werror tools/kc-tool/kctool.c -o build/scratch/kctool   # clean, -Werror
 
-# verification A (13 targets)
+# verification A (13 targets), post-fix run 2026-12-29
 KCTOOL_ALLOW_UNRESOLVED=1 ./kctool ../../build/kernelcache/kernelcache.decompressed \
-    kc17.im4p.decompressed verify-a4 ../../tools/kc-tool/targets-13.txt
-# -> runA5.log; "Phase 2: 310 deferred fixups retried, 184 resolved, 126 still unresolved"
-# -> verify-a4, 49,487,872 B, sha256 7355af7b7b8c9efdde681026a2974a6ffc8c979fa999351e01c5baddc624a823
+    kc17.im4p.decompressed verify-a7 ../../tools/kc-tool/targets-13.txt
+# -> runA7.log; "Phase 2: 299 deferred fixups retried, 121 resolved, 178 still unresolved"
+# -> verify-a7, 49,487,872 B, sha256 8fbc89caf2d875f3583075d845da863c383b81a0a5b3ac02648f37028140a0c0
 
 # verification B (10 targets, targets-n112.txt)
 KCTOOL_ALLOW_UNRESOLVED=1 ./kctool ../../build/kernelcache/kernelcache.decompressed \
-    kc17.im4p.decompressed verify-b4 ../../tools/kc-tool/targets-n112.txt
-# -> runB5.log; "Phase 2: 71 deferred fixups retried, 13 resolved, 58 still unresolved"
-# -> verify-b4, 49,049,600 B, sha256 61b94d96d20a55340afd55db180926548f5ddfeb1666b3455f07774d01a0d494
+    kc17.im4p.decompressed verify-b6 ../../tools/kc-tool/targets-n112.txt
+# -> runB6.log; "Phase 2: 60 deferred fixups retried, 14 resolved, 46 still unresolved"
+# -> verify-b6, 49,049,600 B, sha256 1e34c652878a911cb82bd9b9d4a9eb913e776be73b5d34328e37dbccf45a3dfa
 
 # clean mode (no KCTOOL_ALLOW_UNRESOLVED): exit 1, no output file
 ./kctool ../../build/kernelcache/kernelcache.decompressed \
-    kc17.im4p.decompressed verify-a-clean ../../tools/kc-tool/targets-13.txt
+    kc17.im4p.decompressed verify-a7-clean ../../tools/kc-tool/targets-13.txt
+# -> runA7clean.log; exit 1, no file written
 ```
 
 ### Counting correction (baseline)
@@ -49,8 +49,7 @@ positions relative to the stdout progress lines, and 12 of them merged onto
 other lines. Counting occurrences with `grep -o "UNRESOLVED [0-9a-f]*"`:
 runA3.log has **310 occurrences / 192 unique** (not 298 line-starts), and
 all 310 are KASLR pointer-slot failures — **zero** ADRP/ADR/branch
-instruction failures occurred in A or B. The 19 "ADRP-phase" lines were a
-buffering artifact, not instruction failures. The instruction-deferral code
+instruction failures occurred in A or B. The 'ADRP-phase' attribution was a buffering artifact, not instruction failures. (The specific count '19' has no surviving source in the repo and is unconfirmed; 12 merged UNRESOLVED lines were verified, all merged onto `Private binding` lines, not `Relocated`/`ADRP` lines.) The instruction-deferral code
 added in §2 exists and is correct, but was unexercised in A and B
 (`Phase 2 kinds: slots 184/310, ADRP 0/0, ADR 0/0, branch 0/0`).
 
@@ -58,17 +57,7 @@ added in §2 exists and is correct, but was unexercised in A and B
 
 ### Why inline alignment failed
 
-The first C port of the vtable-alignment method ran `match_vtable` inline,
-during the graft loop, with anchors resolved fresh via bindings cache +
-`named_symbol` + `match_code`. It resolved only 9 values (184 unique
-remained). Root cause: fresh resolution produces *dense* anchor sets (e.g.
-191/200 slots in one AppleEmbeddedAudio run), mostly generic kernel named
-symbols that occur in many dst tables. Dense anchors make local
-interpolation succeed in many repetitive dst runs, whose candidates
-disagree, so the cross-run agreement check rejects the value. The Python
-prototype's anchors were *sparse* — only the 803 bindings the tool itself
-had established during normal processing (named / match_code / match_function
-resolutions of values it actually needed). Sparsity is the filter.
+The first C port of the vtable-alignment method ran `match_vtable` inline, during the graft loop, with anchors resolved fresh via bindings cache + `named_symbol` + `match_code`. It resolved 8 baseline values (184 unique remained) plus 1 value (`0xfffffff007b26a98`) that was not even in the baseline unresolved set — `match_vtable` running before the exact `in_data` checks hijacked it (fixed 2026-12-29 by moving `match_vtable` after the exact checks). Root cause (partly): fresh resolution produces *dense* anchor sets (e.g. 191/200 slots in one AppleEmbeddedAudio run), mostly generic kernel named symbols that occur in many dst tables. Dense anchors make local interpolation succeed in many repetitive dst runs, whose candidates disagree, so the cross-run agreement check rejects the value. The Python prototype's anchors were *sparse* — only the 803 bindings the tool itself had established during normal processing (named / match_code / match_function resolutions of values it actually needed). Sparsity is the filter. But dense anchors are not the whole story: 6 of the 6 baseline values that inline runA4 resolved and phase-2 runA5 dropped match `ground_truth.json` — the sparse-cache phase 2 threw away 6 valid hits without noting the trade-off. (1 of the 6, `0xfffffff005e06ed8`, is recovered in the post-fix run via vtable alignment.)
 
 ### The fix: defer vtable alignment to phase 2
 
@@ -108,18 +97,9 @@ dst run's *address* at the interpolated index (data-table entry).
 
 ### Verification of the fix — correctness, not just count
 
-- The C implementation reproduces the Python prototype **exactly**: all 90
-  prototype values resolved, 0 missed, 0 extra. All **184 resolved slots
-  in `verify-a4` hold exactly the prototype-verified values (0 mismatches)**.
-- Against relative-offset ground truth (`build/scratch/ground_truth.json`,
-  prebuilt kernelcache as truth): **92/92 unambiguous `__DATA_CONST`
-  matches, 0 mismatches**.
-- B: all 11 resolved values are in the prototype's 90; all **13 resolved
-  slots in `verify-b4` match exactly, 0 mismatches**. B's remaining 42
-  values are all outside the prototype's 90 (i.e. the hard classes below) —
-  B's smaller gain (53→42 vs A's 192→102) is because fewer grafted kexts
-  mean fewer bindings and therefore fewer anchors, not a different failure
-  mode.
+- The C implementation reproduced the Python prototype **exactly** at the v5 stage: all 90 prototype values resolved, 0 missed, 0 extra. All **184 resolved slots in `verify-a4` hold exactly the prototype-verified values (0 mismatches)**. After the 2026-12-29 review fixes the C code **deliberately diverges** from the prototype: duplicate dst anchor positions are rejected (`<=`), unbracketed extrapolation is gated to ≤ 8 slots, and `match_vtable` runs after the exact `in_data` checks. The post-fix run resolves 76 values by vtable alignment in A: 62 of the prototype's 90 kept with identical dst, 27 dropped by the stricter rules, 14 new (anchor-rebuild + fixed-point phase 2 + ordering); 6 of the 27 dropped were recovered via exact (non-vtable) paths.
+- Against relative-offset ground truth (`build/scratch/ground_truth.json`, prebuilt kernelcache as truth): **`__DATA_CONST` matches are 30/30 unique (81/81 slots), 0 mismatches** — not 92/92: 92 is the total baseline-unresolved count in `__DATA_CONST`, not the resolved count. The other 60 unique values / 103 slots resolved are in `scratch` (11 match, 33 mismatch due to slot shift, 16 ambiguous under relative-offset `ground_truth.json`). `verify_vt5.py`'s '87 correct, 0 wrong, 3 unknown of 90' is circular (it checks anchor interpolation using anchor interpolation with the same `known` bindings and weaker rules), so it is not independent evidence; a direct `prebuilt.im4p.decompressed` verifier has not been built yet.
+- B (post-fix): 14 resolved in phase 2 (11 by vtable alignment — 7 of them in the prototype's 90, 4 new from anchor-rebuild/fixed-point/ordering — and 3 via exact paths). B's remaining 30 values are all outside the prototype's 90 (i.e. the hard classes below) — B's smaller gain is because fewer grafted kexts mean fewer bindings and therefore fewer anchors, not a different failure mode.
 
 ### Rejected variants (measured in Python, not implemented in C)
 
@@ -129,9 +109,7 @@ dst run's *address* at the interpolated index (data-table entry).
   **8 wrong**.
 - `vtalign8` (specificity filter: anchor dst value in ≤3 dst runs):
   66 aligned, **3 wrong**.
-- Bigram+size+prologue function matching (`multi_proto.py`, the Super VL
-  review suggestion): 138 computed, only **24 correct, 114 wrong** — wrong
-  bindings are worse than unresolved, so this was not implemented in C.
+- Bigram+size+prologue function matching (`multi_proto.py`, the Super VL review suggestion): 138 computed, only **21 correct, 94 wrong, 23 ambiguous** (recomputed against `ground_truth.json` 2026-12-29; ambiguous = multi-valued or missing ground-truth entry) — wrong bindings are worse than unresolved, so this was not implemented in C.
 - `min_anchors=2`: same 49 as the 3-anchor version at the v3 stage — the
   bottleneck is not anchor count.
 
@@ -139,18 +117,18 @@ The prototype series (v3: 49/49 correct; v4: 81/81; v5: 90 aligned, 87
 correct, 0 wrong, 3 unknown) is in `build/scratch/vtalign*.py` /
 `verify_vt*.py` with JSON outputs.
 
-## 3. What remains — the 102 unresolved values in A
+## 3. What remains — the 105 unresolved values in A (post-fix, 2026-12-29)
 
 | Class | Count | What it is | Why vtable alignment cannot fix it |
 |---|---|---|---|
 | Code, never in dep data | 28 | Point into dep `__TEXT_EXEC` but never appear in any dep `__DATA`/`__DATA_CONST` table | No table to align against |
-| Code, no consistent alignment | 44 | In dep tables, but no dst run contains the anchors in order with agreeing candidates | Tables changed shape too much across versions (or the value sits in a divergent run, e.g. the two CS35L26Amp scratch runs that legitimately diverge in dst) |
-| Data, `__DATA_CONST` | 18 | Point into dep `__DATA_CONST` data tables | Same alignment failure as above, on data tables |
-| Data, `__DATA` zero region | 12 | 11 × AppleARMPlatform `__DATA` offsets 4128–4192 (+4272, 4280), all in a zero region; 1 × AppleDialogPMU `__DATA` offset 408 | Content matching is impossible (all zeros); only the ADRP-xref path could resolve them, and no ADRP xref exists in the donor |
+| Code, no consistent alignment | 61 | In dep tables, but no dst run contains the anchors in order with agreeing candidates | Tables changed shape too much across versions (or the value sits in a divergent run, e.g. the two CS35L26Amp scratch runs that legitimately diverge in dst). Was 44; +20 from the stricter vtable rules (duplicate-anchor rejection, ≤ 8-slot extrapolation gate), −3 recovered via anchor-rebuild / fixed-point / ordering |
+| Data, `__DATA_CONST` | 15 | Point into dep `__DATA_CONST` data tables | Same alignment failure as above, on data tables. Was 18; −4 recovered, +1 (IOMikeyBusFamily `__DATA_CONST` offset 1056, referenced from CS42L71Audio) |
+| Data, `__DATA` zero region | 1 | 1 × AppleARMPlatform `__DATA` offset 4280 (`0xfffffff007ad65b8`, referenced from AppleD2333PMU) | Content matching is impossible (all zeros); the ADRP-xref path resolved the other 11 (see below) |
 
-By dep owner, the remaining 102 are concentrated in AppleEmbeddedAudio
-(23), AppleARMPlatform (17), AppleHIDTransport (17), IOAccessoryManager
-(11), IOHIDFamily (10). Resolved 90 split as 81 code + 9 data-`__DATA_CONST`.
+By dep owner, the remaining 105 are concentrated in IOMikeyBusFamily (20), AppleEmbeddedAudio (20), AppleHIDTransport (16), IOHIDFamily (10), IOAccessoryManager (10). Resolved vs baseline: 87 values split as 64 code + 12 data-`__DATA_CONST` + 11 data-`__DATA`.
+
+2026-12-29 STR x fix: all 12 zero-region values have an adjacent (+1 insn) ADRP + STR x xref in the dep `__TEXT_EXEC` — the 'no ADRP xref exists in the donor' claim was wrong; `pagepair()`/`pair_target()` had omitted the STR x opcode (`0xf9000000`). 11 of 12 now resolve in phase 1 via the ADRP-xref path (dst values `0xfffffff007b8a4f8` + 8 per slot, +0x50 for the 4272 offset; DialogPMU `0xfffffff007c23cd8` → `0xfffffff007cd6b18`). The 1 remaining value, `0xfffffff007ad65b8` (offset 4280), has its src xref (ADRP at `0xfffffff005a6bad4`) and its dst-side pair (ADRP at `0xfffffff005963b80` → `0xfffffff007b8a590`) both confirmed present — the failure is in `match_code`'s mapping of the src ADRP address (the other two ADRPs in the same function, `0xfffffff005a6b958` and `0xfffffff005a6bac0`, map fine). Exact cause within `match_code` unconfirmed.
 
 Note on scratch ground truth: prebuilt scratch runs shift by 8 bytes per
 inserted slot, so relative-offset truth is unreliable for scratch slots;
@@ -249,15 +227,7 @@ install-time wrapping flow.
 
 ## 6. What still blocks a bootable kernelcache
 
-1. **102 unresolved fixup pointers in A (126 slots), 42 in B (58 slots).**
-   The diagnostic-mode outputs contain zeroed pointers and are invalid;
-   clean mode refuses to produce output at all. The remaining classes (§3)
-   need new methods: the 28 never-in-dep-data values need a different
-   resolution source (function-level matching was measured at 24/138
-   correct — not usable as-is); the 12 zero-region `__DATA` values need the
-   ADRP-xref path (none exists in the donor); the 44 + 18 alignment
-   failures need a more tolerant alignment that does not introduce wrong
-   answers (the v6/v7/v8 attempts all did).
+1. **105 unresolved fixup pointers in A (178 slots), 30 in B (46 slots).** The diagnostic-mode outputs contain zeroed pointers and are invalid; clean mode refuses to produce output at all. The remaining classes (§3) need new methods: the 28 never-in-dep-data values need a different resolution source (function-level matching was measured at 21/138 correct — not usable as-is); the 1 remaining zero-region `__DATA` value (`0xfffffff007ad65b8`) needs `match_code` to map its src ADRP address; the 61 + 15 alignment failures need a more tolerant alignment that does not introduce wrong answers (the v6/v7/v8 attempts all did).
 2. **3 missing kexts (§4): no audio, no touchscreen.** Boot to
    SpringBoard/SSH is plausible; handheld use is not.
 3. **Unsigned im4p (§5):** boot depends on the checkm8/PongoOS bypass and
@@ -268,18 +238,13 @@ install-time wrapping flow.
 
 ## 7. Files
 
-- Modified: `tools/kc-tool/kctool.c` (2,448 lines; builds clean with
-  `-Werror`). Debug: the `vt:` success line is kept; `KCTOOL_DEBUG_VT=1`
-  additionally prints the phase-2 kind breakdown.
-- Outputs: `build/scratch/verify-a4` (+ `verify-a4.im4p`),
-  `build/scratch/verify-b4` (+ `verify-b4.im4p`); logs `runA5.log`,
-  `runB5.log`, `runA6.log` (debug rerun; `verify-a5` byte-identical to
-  `verify-a4`), `runAclean.log` (clean-mode refusal).
+- Modified: `tools/kc-tool/kctool.c` (2,506 lines after the 2026-12-29 review fixes; builds clean with `-Werror`). Debug: the `vt:` success line is kept; `KCTOOL_DEBUG_VT=1` additionally prints the phase-2 kind breakdown.
+- Outputs: `build/scratch/verify-a7` (49,487,872 B, sha256 `8fbc89ca…`), `build/scratch/verify-b6` (49,049,600 B, sha256 `1e34c652…`); logs `runA7.log`, `runB6.log`, `runA7clean.log` (clean-mode refusal). Older outputs `verify-a4`/`verify-b4` and logs `runA5.log`/`runB5.log`/`runA6.log`/`runAclean.log` are kept for comparison.
 - Prototypes and ground truth (unchanged from the investigation):
   `build/scratch/vtalign*.py`, `verify_vt*.py`, `vtalign5.json`,
   `ground_truth.json`, `slot_info.json`, `unres_classify.json`.
 - 15.8.8 donor extraction: `build/scratch/n112-1588/`.
-- Nothing committed, nothing pushed.
+- Committed (see git log); nothing pushed.
 
 ---
 
@@ -300,7 +265,17 @@ Findings verified by the operator against the actual files (confirmed):
 - Verification counts themselves are credible: `runA3.log` 310 UNRESOLVED lines, `runA5.log` 126 (verified by grep).
 
 Findings NOT independently re-verified by the operator (recorded as unconfirmed, not as fact):
-- The 12 individual ADRP+STR xrefs in the donor (mechanism confirmed, individual xrefs not re-checked).
-- `verify_vt5.py` circularity details, `multi_proto.py` 21/94/23 recomputation, "20 of 90 resolved values from duplicate-anchor runs", "5 of 90 rely on extrapolation", and the `0xfffffff007b26a98` hijack claim.
+- The 12 individual ADRP+STR xrefs in the donor (mechanism confirmed, individual xrefs not re-checked). — UPDATE 2026-12-29: confirmed. All 12 src xrefs exist (spot-checked: ADRP at `0xfffffff005a6b958` → `0xfffffff007ad6520`, `0xfffffff005a6bac0` → `0xfffffff007ad65b0`, `0xfffffff005a6bad4` → `0xfffffff007ad65b8`, all ADRP + STR x); 11 of 12 resolve in the post-fix run, which confirms the remaining xrefs functionally.
+- `verify_vt5.py` circularity details (documented in §2, verifier not yet replaced), "20 of 90 resolved values from duplicate-anchor runs", "5 of 90 rely on extrapolation", and the `0xfffffff007b26a98` hijack claim. — UPDATE 2026-12-29: `multi_proto.py` 21/94/23 recomputation CONFIRMED (recomputed from `multi_computed.json` vs `ground_truth.json`). The runA4 analysis (8 baseline + 1 shadowed `0xfffffff007b26a98`; 6 dropped values all matching ground truth) CONFIRMED from `runA4.log`/`runA5.log`/`ground_truth.json`. The duplicate-anchor and extrapolation counts are consistent with the post-fix result (20 values lost when `<=` was applied, all referenced from CS42L71Audio; the dist=12 extrapolation `0xfffffff005e402f8` is now unresolved) but were not re-derived value-by-value.
 
 Required fixes per the review: add `STR x` to `pagepair()`/`pair_target()`/`build_dep_images()` and re-test the 12 `__DATA` zero-region pointers; fix `vt_build_anchors()` stale caching; move `match_vtable()` after exact `in_data` checks; reject duplicate dst anchor positions; bound/gate unbracketed extrapolation; fix `retry_deferred()` `kind == 3` handling and diagnostics; correct the report (92/92 → 30/30 unique, remove the "no ADRP xref" claim, fix `runA4` analysis, line count, commit status).
+
+### Fixes applied (2026-12-29)
+
+- `STR x` added to `pagepair()`/`pair_target()` (`kctool.c` L541–553; `build_dep_images()` picks it up via `pagepair()`); 11 of the 12 `__DATA` zero-region values now resolve in phase 1; the 12th (`0xfffffff007ad65b8`) has both xrefs present and fails in `match_code` (cause unconfirmed).
+- `vt_build_anchors()` rebuilds when `nbindings` grows; phase 2 runs to a fixed point.
+- `match_vtable()` moved after the exact `in_data` checks in `resolve_private()`; duplicate dst anchor positions rejected (`<=`); unbracketed extrapolation gated to ≤ 8 slots (deliberate divergence from the v5 prototype, which had no bound).
+- `retry_deferred()` kind == 3 range-checked before `encode_delta` (no more hard `exit(1)`); diagnostic message in `main()` now distinguishes slot substitution from kept instructions.
+- New counts: A 105 unique / 178 lines (was 102/126), B 30 unique / 46 lines (was 42/58). The A regression is confined to CS42L71Audio (iPhone 7-only, not an N112 target) + 1 UART extrapolation.
+- Report corrections applied: 92/92 → 30/30 unique (81/81 slots); 'no ADRP xref' claim removed; runA4 analysis fixed (8 baseline + 1 shadowed; 6 valid hits dropped by runA5); multi_proto 24/114 → 21/94/23; line count 2,028 → 2,051 → 2,506; commit status updated.
+- NOT done (review items left open): replace `verify_vt5.py` with a direct `prebuilt.im4p.decompressed` verifier (circularity documented, not fixed); `build_vt_runs()` backing bounds check; hoist the inner-loop `malloc`/`free` in `match_vtable()`; replace scalar `g_skip_consumer`; flush `stdout` before `stderr`.

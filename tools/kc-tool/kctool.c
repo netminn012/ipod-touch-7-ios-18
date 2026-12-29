@@ -539,13 +539,21 @@ static uint32_t u32(const void *p) { uint32_t v; memcpy(&v,p,4); return v; }
 static uint64_t u64(const void *p) { uint64_t v; memcpy(&v,p,8); return v; }
 static int64_t sx(uint64_t v,unsigned b) { return (int64_t)(v^(1ULL<<(b-1)))-(int64_t)(1ULL<<(b-1)); }
 static bool pagepair(uint32_t a,uint32_t b) {
+    /* Consumer opcodes: ADD (0x91000000), LDR x (0xf9400000), STR x
+     * (0xf9000000). STR x was omitted before 2026-12-29, which hid all 12
+     * __DATA zero-region ADRP xrefs (the "no ADRP xref in donor" claim was
+     * wrong: the xrefs exist, the opcode was missing). */
     return (a&0x9f000000)==0x90000000 && ((b>>5)&31)==(a&31) &&
-        ((b&0xffc00000)==0x91000000 || (b&0xffc00000)==0xf9400000);
+        ((b&0xffc00000)==0x91000000 || (b&0xffc00000)==0xf9400000 ||
+         (b&0xffc00000)==0xf9000000);
 }
 static uint64_t pair_target(struct code_image *c,size_t i) {
     uint32_t a=c->raw[i],b=c->raw[i+1];
+    /* LDR x and STR x both scale the 12-bit immediate by 8 (scale 3);
+     * ADD is unscaled (0). */
+    unsigned scale = ((b&0xffc00000)==0xf9400000 || (b&0xffc00000)==0xf9000000) ? 3 : 0;
     return ((c->base+i*4)&~4095ULL) + sx(((a>>5&0x7ffff)<<2)|(a>>29&3),21)*4096 +
-        ((uint64_t)(b>>10&4095) << ((b&0xffc00000)==0xf9400000 ? 3:0));
+        ((uint64_t)(b>>10&4095) << scale);
 }
 /* Build normalized __TEXT_EXEC images for every cross-kext dependency, so
  * match_code / metaclass / vtable resolution works for any OSBundleLibraries
@@ -877,6 +885,7 @@ struct vt_run {
     uint64_t *slots;     /* the words themselves */
     uint64_t *anchors;   /* per-slot resolved dst value, 0 if unresolvable */
     bool anchors_built;
+    unsigned anchors_nbindings; /* nbindings at the last anchor build */
     /* First-occurrence index of each slot value in this run, open addressing. */
     uint64_t *idx_keys;
     int32_t *idx_vals;
@@ -901,6 +910,7 @@ static void vt_add_run(struct vt_runset *set, uint64_t vmaddr, const uint64_t *w
     memcpy(r->slots, words, count * sizeof(uint64_t));
     r->anchors = NULL;
     r->anchors_built = false;
+    r->anchors_nbindings = 0;
     r->idx_keys = NULL;
     r->idx_vals = NULL;
     r->idx_cap = 0;
@@ -962,11 +972,17 @@ static uint64_t vt_anchor(struct kernel *src, struct kernel *dst, uint64_t value
 }
 
 static void vt_build_anchors(struct kernel *src, struct kernel *dst, struct vt_run *r) {
-    if (r->anchors_built) return;
-    r->anchors_built = true;
+    /* Anchors come from the bindings cache, which grows during phase 2 as
+     * retries succeed. A run visited early must see bindings cached later,
+     * or the claimed cascading breaks (stale cache, found 2026-12-29):
+     * rebuild whenever nbindings has grown since the last build. */
+    if (r->anchors_built && r->anchors_nbindings == nbindings) return;
+    free(r->anchors);
     r->anchors = calloc(r->count, sizeof(uint64_t));
     for (uint32_t i = 0; i < r->count; i++)
         r->anchors[i] = vt_anchor(src, dst, r->slots[i]);
+    r->anchors_built = true;
+    r->anchors_nbindings = nbindings;
 }
 
 /* Local 64-bit hash (hash_u32 is defined later in the file). */
@@ -1045,9 +1061,14 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                 npresent++;
             }
             if (npresent < 3) { free(present_idx); free(present_pos); continue; }
+            /* Anchor dst positions must be strictly increasing: two src
+             * anchors mapping to the same dst slot is a genuine ambiguity,
+             * not an ordering (duplicate dst positions were silently
+             * accepted before 2026-12-29; 20 of the 90 resolved values in
+             * A came from such runs). */
             bool ordered = true;
             for (unsigned k = 1; k < npresent; k++)
-                if (present_pos[k] < present_pos[k-1]) ordered = false;
+                if (present_pos[k] <= present_pos[k-1]) ordered = false;
             if (!ordered) { free(present_idx); free(present_pos); continue; }
             long bi = -1, bp = -1, ai = -1, ap = -1;
             for (unsigned k = 0; k < npresent; k++) {
@@ -1059,8 +1080,15 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                 if (ap - bp != ai - bi) { free(present_idx); free(present_pos); continue; }
                 di2 = bp + (pos - bi);
             } else if (bi >= 0) {
+                /* Unbracketed extrapolation: gate the distance from the
+                 * nearest anchor (<= 8 slots, one minimum run length).
+                 * The v5 prototype extrapolated without any bound; that is
+                 * guessing when the target sits far outside the anchor
+                 * span, so it is capped here. */
+                if (pos - bi > 8) { free(present_idx); free(present_pos); continue; }
                 di2 = bp + (pos - bi);
             } else if (ai >= 0) {
+                if (ai - pos > 8) { free(present_idx); free(present_pos); continue; }
                 di2 = ap - (ai - pos);
             } else { free(present_idx); free(present_pos); continue; }
             free(present_idx); free(present_pos);
@@ -1088,10 +1116,6 @@ static uint64_t resolve_private(struct kernel *src,struct kernel *dst,uint64_t v
     if(!result)result=match_code(value);
     struct dependency *dep=dependency_for(value);
     if(!result)result=match_function(src,dst,dep,value);
-    /* Vtable alignment only runs in phase 2 (g_vtable_enabled), when the
-     * bindings cache is complete: its anchors must be the sparse, specific
-     * bindings established during normal processing (see vt_anchor). */
-    if(!result && g_vtable_enabled)result=match_vtable(src,dst,dep,value);
     struct code_image *ac=dep?dep->code:NULL;
     struct kext_info *ap=dep?dep->image:NULL;
     bool in_data=false;
@@ -1130,6 +1154,14 @@ static uint64_t resolve_private(struct kernel *src,struct kernel *dst,uint64_t v
             }
         }
     }
+    /* Vtable alignment only runs in phase 2 (g_vtable_enabled), when the
+     * bindings cache is complete: its anchors must be the sparse, specific
+     * bindings established during normal processing (see vt_anchor).
+     * It runs AFTER the exact in_data checks above: interpolation must not
+     * preempt an exact ADRP-xref / metaclass / vtable-header hit (before
+     * 2026-12-29 it ran first and hijacked 0xfffffff007b26a98, a value not
+     * even in the baseline unresolved set). */
+    if(!result && g_vtable_enabled)result=match_vtable(src,dst,dep,value);
     if(result && in_data) {
         int64_t sf=vm_to_fileoff(src,value),df=vm_to_fileoff(dst,result);
         if(sf<0 || df<0){fprintf(stderr,"resolve_private: vm_to_fileoff failed src=%llx dst=%llx (sf=%lld df=%lld)\n",(unsigned long long)value,(unsigned long long)result,(long long)sf,(long long)df);exit(1);}
@@ -1713,52 +1745,75 @@ static bool va_in_target(struct target *t, uint64_t va) {
 static unsigned retry_deferred(uint8_t *out, struct kernel *src, struct kernel *dst) {
     g_vtable_enabled = true;
     g_defer_unresolved = false;
-    unsigned fixed = 0, left = 0;
+    unsigned fixed = 0;
     unsigned kind_count[4] = {0,0,0,0}, kind_fixed[4] = {0,0,0,0};
     for (unsigned i = 0; i < g_ndeferred; i++) kind_count[g_deferred[i].kind]++;
-    for (unsigned i = 0; i < g_ndeferred; i++) {
-        struct deferred_fix *d = &g_deferred[i];
-        uint64_t mapped = resolve_private(src, dst, d->src_value, 0);
-        if (!mapped) { left++; continue; }
-        if (d->kind == 0) {
-            memcpy(out + d->out_fo, &mapped, 8);
-        } else if (d->kind == 1) {
-            /* ADRP pair: re-encode both words from the verbatim originals
-             * phase 1 wrote. */
-            uint32_t w = read32(out + d->out_fo);
-            uint32_t next = read32(out + d->aux_fo);
-            int64_t pages = ((int64_t)(mapped & ~4095ULL) - (int64_t)(d->npc & ~4095ULL)) / 4096;
-            if (pages < -(1 << 20) || pages >= (1 << 20) ||
-                (d->aux_scale && (mapped & ((1ULL << d->aux_scale) - 1)))) {
-                fprintf(stderr, "Phase 2: unencodable ADRP target %llx in %s\n",
-                        (unsigned long long)d->src_value, d->kext);
-                left++; continue;
+    /* Fixed-point loop: a retry that succeeds caches a binding, which may
+     * serve as an anchor for an earlier deferred item (cascading now works
+     * because vt_build_anchors rebuilds when nbindings grows), so repeat
+     * passes until a full pass resolves nothing new. */
+    for (;;) {
+        unsigned pass_fixed = 0;
+        for (unsigned i = 0; i < g_ndeferred; i++) {
+            struct deferred_fix *d = &g_deferred[i];
+            if (d->resolved) continue;
+            uint64_t mapped = resolve_private(src, dst, d->src_value, 0);
+            if (!mapped) continue;
+            if (d->kind == 0) {
+                memcpy(out + d->out_fo, &mapped, 8);
+            } else if (d->kind == 1) {
+                /* ADRP pair: re-encode both words from the verbatim originals
+                 * phase 1 wrote. */
+                uint32_t w = read32(out + d->out_fo);
+                uint32_t next = read32(out + d->aux_fo);
+                int64_t pages = ((int64_t)(mapped & ~4095ULL) - (int64_t)(d->npc & ~4095ULL)) / 4096;
+                if (pages < -(1 << 20) || pages >= (1 << 20) ||
+                    (d->aux_scale && (mapped & ((1ULL << d->aux_scale) - 1)))) {
+                    fprintf(stderr, "Phase 2: unencodable ADRP target %llx in %s\n",
+                            (unsigned long long)d->src_value, d->kext);
+                    continue;
+                }
+                uint32_t imm21 = (uint32_t)pages & 0x1fffff;
+                uint32_t patched = (w & ~0x60ffffe0U) | ((imm21 & 3) << 29) | ((imm21 >> 2) << 5);
+                write32(out + d->out_fo, patched);
+                uint32_t new_next = (next & ~(4095U << 10)) |
+                    (((mapped & 4095) >> (d->aux_is_add ? 0 : d->aux_scale)) << 10);
+                write32(out + d->aux_fo, new_next);
+            } else if (d->kind == 2) {
+                uint32_t w = read32(out + d->out_fo);
+                int64_t delta = (int64_t)mapped - (int64_t)d->npc;
+                if (delta < -(1<<20) || delta >= (1<<20)) {
+                    fprintf(stderr, "Phase 2: ADR out of range %llx in %s\n",
+                            (unsigned long long)d->src_value, d->kext);
+                    continue;
+                }
+                uint32_t im = (uint32_t)delta & 0x1fffff;
+                write32(out + d->out_fo, (w & ~0x60ffffe0U) | ((im & 3) << 29) | ((im >> 2) << 5));
+            } else {
+                /* kind 3 (branch): range-check BEFORE encode_delta, which
+                 * hard-exits on out-of-range input; an unencodable branch
+                 * stays unresolved like kinds 1/2 instead of aborting the
+                 * whole run (before 2026-12-29 it called exit(1) even in
+                 * diagnostic mode). Range condition mirrors encode_delta. */
+                uint32_t w = read32(out + d->out_fo);
+                int64_t delta = (int64_t)mapped - (int64_t)d->npc;
+                int64_t unit = 1LL << 2;
+                if (delta % unit || delta / unit < -(1LL << (d->aux_bits - 1)) ||
+                    delta / unit >= (1LL << (d->aux_bits - 1))) {
+                    fprintf(stderr, "Phase 2: branch out of range %llx in %s\n",
+                            (unsigned long long)d->src_value, d->kext);
+                    continue;
+                }
+                write32(out + d->out_fo, encode_delta(w, delta, d->aux_bits, 2, d->aux_field));
             }
-            uint32_t imm21 = (uint32_t)pages & 0x1fffff;
-            uint32_t patched = (w & ~0x60ffffe0U) | ((imm21 & 3) << 29) | ((imm21 >> 2) << 5);
-            write32(out + d->out_fo, patched);
-            uint32_t new_next = (next & ~(4095U << 10)) |
-                (((mapped & 4095) >> (d->aux_is_add ? 0 : d->aux_scale)) << 10);
-            write32(out + d->aux_fo, new_next);
-        } else if (d->kind == 2) {
-            uint32_t w = read32(out + d->out_fo);
-            int64_t delta = (int64_t)mapped - (int64_t)d->npc;
-            if (delta < -(1<<20) || delta >= (1<<20)) {
-                fprintf(stderr, "Phase 2: ADR out of range %llx in %s\n",
-                        (unsigned long long)d->src_value, d->kext);
-                left++; continue;
-            }
-            uint32_t im = (uint32_t)delta & 0x1fffff;
-            write32(out + d->out_fo, (w & ~0x60ffffe0U) | ((im & 3) << 29) | ((im >> 2) << 5));
-        } else {
-            uint32_t w = read32(out + d->out_fo);
-            write32(out + d->out_fo, encode_delta(w, (int64_t)mapped - (int64_t)d->npc,
-                                                  d->aux_bits, 2, d->aux_field));
+            fixed++;
+            d->resolved = true;
+            kind_fixed[d->kind]++;
+            pass_fixed++;
         }
-        fixed++;
-        d->resolved = true;
-        kind_fixed[d->kind]++;
+        if (!pass_fixed) break;
     }
+    unsigned left = g_ndeferred - fixed;
     if (getenv("KCTOOL_DEBUG_VT"))
         fprintf(stderr, "Phase 2 kinds: slots %u/%u, ADRP %u/%u, ADR %u/%u, branch %u/%u\n",
                 kind_fixed[0], kind_count[0], kind_fixed[1], kind_count[1],
@@ -2229,8 +2284,11 @@ int main(int argc, char **argv) {
             for (unsigned i = 0; i < g_ndeferred; i++) {
                 struct deferred_fix *d = &g_deferred[i];
                 if (!d->resolved)
-                    fprintf(stderr, "UNRESOLVED %llx in %s (substituting 0; output invalid)\n",
-                            (unsigned long long)d->src_value, d->kext);
+                    /* Only kind 0 (pointer slots) substitutes 0; deferred
+                     * instructions (kinds 1/2/3) keep their original words. */
+                    fprintf(stderr, "UNRESOLVED %llx in %s (%s; output invalid)\n",
+                            (unsigned long long)d->src_value, d->kext,
+                            d->kind == 0 ? "substituting 0" : "original instruction kept");
             }
         } else {
             fprintf(stderr, "Phase 2 left %u fixups unresolved; refusing output\n", left);

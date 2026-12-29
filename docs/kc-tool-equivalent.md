@@ -115,7 +115,7 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 ### 再検証結果（修正版ビルドで A・B を再実行）
 
 - ビルド：`cc -O2 -Wall -Wextra -Werror tools/kc-tool/kctool.c -o build/scratch/kctool`（警告なし）。
-- 検証 A・B とも `KCTOOL_ALLOW_UNRESOLVED=1` の診断モードで再実行（クリーンモードで abort するのは想定どおり）。出力サイズは修正前と同一（A：49,487,872 B、B：49,049,600 B）。未解決ポインタの行数も修正前と同一（A：298 行、B：67 行）で、fixup 挙動に変化なし。
+- 検証 A・B とも `KCTOOL_ALLOW_UNRESOLVED=1` の診断モードで再実行（クリーンモードで abort するのは想定どおり）。出力サイズは修正前と同一（A：49,487,872 B、B：49,049,600 B）。未解決ポインタの行数も修正前と同一（A：298 行、B：67 行）で、fixup 挙動に変化なし。（注：298/67 は行頭カウントで、発生件数は A 310 行・B 71 行。現状は `docs/kctool-fixup-report.md` §1 参照：2026-12-29 時点で A 105 件・178 行、B 30 件・46 行。）
 - セクション値（修正後）：A はセグメント・`__info` ともに `0xfffffff007da6000`／`0x348000`／`0x2bea000`、B はともに `0xfffffff007d43000`／`0x340000`／`0x2b87000` で一致。
 - 独立した Python 検証器（`build/scratch/verify_ids.py`）：**A == prebuilt（241 件）、B == stock+10（238 件）**を再確認。
 - **`ipsw kernel kexts` での確認（今回の修正の成否判定）：修正前は上記エラーで失敗していたが、修正後は verify-a が 241 件、verify-b が 238 件を返した。**修正成功。
@@ -136,6 +136,8 @@ kctool は `__PRELINK_INFO` セグメントの移動・拡張時にセグメン�
 ### 1. クロスバージョン fixup の未解決ポインタ（最大のブロッカー）
 
 **更新（2026-12-28、詳細は `docs/kctool-fixup-report.md`）：vtable アライメントの二相化（フェーズ1で `match_vtable` を無効化して失敗を defer し、フェーズ2でバインディングキャッシュ完成後に全件リトライ）により、検証 A は 192 件→102 件（310 行→126 行、90 値・184 スロット解決）、検証 B は 53 件→42 件（71 行→58 行、11 値・13 スロット解決）に改善。C 実装は Python v5 プロトタイプと完全一致（90 値すべて解決、0 漏れ、0 余分）。`__DATA_CONST` の相対オフセット ground truth と 92/92 一致。bigram＋サイズ＋プロローグの関数マッチングは 138 件中 24 正解・114 誤りのため C 実装せず。クリーンモード（`KCTOOL_ALLOW_UNRESOLVED` なし）は依然として出力拒否（exit 1）。残り 102 値（A）の内訳：dep データに一切現れないコード 28、整合するアラインなし 44、データ DC 18、ゼロ領域 DATA 12（AppleARMPlatform 11＋AppleDialogPMU 1）。**
+
+**更新（2026-12-29、Antigravity レビュー指摘の修正）：検証 A は 105 件（178 行）、検証 B は 30 件（46 行）。内訳はコード（dep データに現れない）28、アラインなし 61、データ DC 15、ゼロ領域 DATA 1。C 実装は v5 プロトタイプから意図的に乖離（重複アンカー拒否、外挿 ≤8 スロット、`match_vtable` を exact チェックの後に移動）。`__DATA_CONST` の ground truth 照合は 30/30 unique（81/81 スロット）で、92/92 は誤り（92 はベースラインの総数）。関数マッチングは 138 件中 21 正解・94 誤り・23 ambiguous。詳細は `docs/kctool-fixup-report.md`。**
 
 検証 A で **192 件の一意なポインタ（310 行）が未解決**、検証 B で **53 件（71 行）**。いずれも `KCTOOL_ALLOW_UNRESOLVED=1` で 0 置換されているため、出力 kernelcache は機能的に無効。
 
