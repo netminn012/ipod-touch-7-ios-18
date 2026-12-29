@@ -317,3 +317,44 @@ UDIF 展開ツールは `tools/dmg-extract/`（`tools/dmg-extract/main.go`、
 触っていないもの：`build/devicetree/`、`docs/devicetree-report.md`、
 `docs/dt-add-port.md`、`docs/NEXT_STEPS.md`、`docs/PROGRESS.md`。
 コミット・プッシュは行っていない。
+
+## DeepSeek review (2026-12-29, direct OpenRouter, paid)
+
+- Reviewer: `deepseek/deepseek-v4.1-flash-1214` via direct OpenRouter call
+  (runner `~/workspace/run-openrouter-review.py`, max_tokens 16000, cost
+  $0.00551). The model could NOT access the repo or files: it reviewed from
+  the document text pasted into the prompt. Full text:
+  `~/workspace/ipod18-review-deepseek-15files.md` (truncated mid-§2: the
+  model spent 14,392 of 16,000 tokens on reasoning, leaving ~1,600 text
+  tokens, so §2 is incomplete).
+- Verdict: **NEEDS FIXES (minor)**.
+- Verified findings (checked against the real files by Muse after the review):
+  1. Inventory arithmetic holds: `build/15-files/files/` contains exactly
+     108 files, `logs/15-files.sha256` has 108 lines, groups sum to 108
+     (1+5+1+1+1+42+49+1+6+1). Group 6 = 42 (1+1+1+39), group 7 = 49
+     (8+11+30).
+  2. Thermal hash method: the review recomputed all quoted model hashes
+     from the stated algorithm and they match the doc (D101AP 0xca4090,
+     D111AP 0xca4fe0, D10AP 0x35a84, D11AP 0x35ac5, N112AP 0xec58b0, plus
+     J171AP/J172AP/J120AP/D20AP/D21AP). Whether the real thermalmonitord
+     binary implements exactly this loop remains unverified (binary check).
+  3. "5 words / 20 bytes" patch claim is coherent with the 5-row patch
+     table in the doc. The byte-for-byte diff itself remains unverified
+     here (binary check).
+  4. Size/unit inconsistency (verified against doc L33, L40): "6,845,104,128
+     B ではなく実測 6.8 GB" is self-contradictory — 6,845,104,128 B IS
+     ≈6.845 GB decimal. Correct wording: "6,845,104,128 B（実測 6.8 GB
+     相当）". And "合計約 11.3 GB" is wrong: 4,813,157,696 +
+     6,845,104,128 = 11,658,261,824 B ≈ 11.66 GB decimal (10.86 GiB).
+     The 11.3 figure mixes decimal 6.8 GB with a rounded 4.5 (likely GiB).
+  5. "52 パス" unexplained (verified against doc L60): group 7 has 49
+     files (AU 8 + VAD 11 + VPV3 30), but the text says "52 パスを全確認"
+     with no explanation of the +3 (possibly directories). Verified
+     ambiguity, not necessarily an arithmetic error.
+- Unverified (separate, per the review's own marking): all file/binary/
+  plist/hash claims — file existence and counts, IPSW/rootfs hashes and
+  sizes, the patched binary's actual diff, the "no UPO values" plist claim.
+  These need local checking; the review's §2 was cut off before finishing
+  the list.
+- Fixes to apply: correct the two size wordings (L33, L40) and explain the
+  "52 パス" figure (or correct it to 49).
