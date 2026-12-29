@@ -1,0 +1,79 @@
+I reviewed [kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md), [kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c), the Python prototypes/verifiers in `build/scratch/`, the logs, and the binary outputs directly. No repo files were modified. A proposed fix plan is in [kctool-review-fix-plan.md](file:///home/hatch/.gemini/antigravity-cli/brain/5bd689bb-acde-4ceb-823f-5a48da5e6e72/kctool-review-fix-plan.md).
+
+---
+
+### 1. Is the two-phase vtable-alignment approach sound?
+
+**The core idea is reasonable; the implementation has real soundness and correctness bugs.**
+
+- **Stale anchor cache breaks the claimed cascading** ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L927-L933), [kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1414-L1415), [kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L88-L89)): `vt_build_anchors()` sets `r->anchors_built = true` permanently. Newly cached Phase 2 bindings are **never** seen as anchors by any `vt_run` already visited earlier in Phase 2. That breaks cascading and makes Phase 2 order-dependent.
+- **Duplicate dst anchor positions silently accepted** ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1011-L1013), same in `vtalign5.py`): The ordering check is `present_pos[k] < present_pos[k-1]` (non-decreasing), not `<=`, while `vt_find_in_run()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L966-L967)) records only the **first occurrence** of any repeated slot value. **20 of the 90** resolved values in A come from runs containing duplicate anchor dst positions.
+- **Unbracketed extrapolation with no gap/distance check** ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1022-L1026)): When only `before` or only `after` anchors exist, `match_vtable()` extrapolates arbitrarily far with zero gap validation. **5 of the 90** values rely solely on extrapolation (including `0xfffffff005e402f8` at `extrap_after(dist=12)`). Direct spot-check of the 3 `AppleHIDTransportUART` extrapolations against `prebuilt.im4p.decompressed` did match (shifted +8/+16 B), which is reassuring here, not a soundness guarantee.
+- **`match_vtable()` shadows exact `in_data` fallbacks** ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1093-L1121)): `resolve_private()` calls `match_vtable()` *before* the exact `in_data` ADRP-xref, metaclass-record, and Itanium vtable-header checks. That actually caused `0xfffffff007b26a98` (not even in the baseline unresolved set) to be hijacked during inline `runA4`, and can still preempt exact checks on recursive Phase 2 calls.
+- **Inconsistent Phase 2 error handling** ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1399-L1422)): `kind == 1` (ADRP) and `kind == 2` (ADR) increment `left++` on range/alignment failure; `kind == 3` (branch) calls `encode_delta()`, which hard-`exit(1)`s even in diagnostic mode. Also `main()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L2185-L2190)) prints `(substituting 0; output invalid)` for any unresolved deferred item, even though deferred instructions keep their original words.
+- **Other code issues**:
+  - `build_vt_runs()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L901-L903)) does not check `fo + (uint64_t)nwords * 8 <= k->len` before `memcpy`.
+  - `match_vtable()` `malloc`/`free`s `present_idx` and `present_pos` inside the inner `(sr, dr)` loop ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1002-L1003)).
+  - `g_skip_consumer` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1278)) is a single scalar — two overlapping delayed ADRP pairs will drop the first skip.
+  - `bindings[4096]` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1135)) and `g_deferred[8192]` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1165)) hard-abort on overflow.
+  - Unbuffered `stderr` vs buffered `stdout` still splits a `Vtable-aligned binding` line in `runA5.log` (`Vtable-aligned binding ffff  Warning: vtable ...` for `0xfffffff005f50184`, leaving only 89/90 lines matching a naive regex).
+  - `"Verification passed"` does **not** verify any Phase 2 pointer value — only dicts, untouched segments, and KASLR count.
+
+---
+
+### 2. Are the verification counts credible?
+
+**The raw unresolved/resolved counts are arithmetically credible and binary-verified. The correctness claim for them is flawed.**
+
+- **Verification A (192 → 102 unique, 310 → 126 occurrences, 184 slots resolved)**: **Credible.**
+  - `runA3.log`: 310 regex occurrences, 192 unique (298 line-starts; 12 merged onto `Private binding` lines).
+  - `runA5.log` / `runA6.log`: 126 occurrences, 102 unique; `Phase 2: 310 deferred fixups retried, 184 resolved, 126 still unresolved`.
+  - Direct binary diff `verify-a2` → `verify-a4`: **184 qword diffs** inside `extra 0`, all `0 → v5_value`, zero diffs outside `extra 0`. All reported SHA-256 hashes match disk.
+  - `runAclean.log` confirms refusal (`Phase 2 left 126 fixups unresolved; refusing output`).
+- **Verification B (53 → 42 unique, 71 → 58 occurrences, 13 slots resolved)**: **Credible.**
+  - `runB3.log`: 71 occurrences, 53 unique; `runB5.log`: 58 occurrences, 42 unique.
+  - Direct binary diff `verify-b2` → `verify-b4`: **13 qword diffs** inside `extra 0`, all `0 → v5_value`. All 11 resolved values are in `v5` and match; all 42 remaining are outside `v5` and a subset of A's 102.
+- **Factually wrong correctness claim ([kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L115-L116), repeated in [kc-tool-equivalent.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kc-tool-equivalent.md#L138))**:
+  - Claims **"92/92 unambiguous `__DATA_CONST` matches, 0 mismatches"** against `ground_truth.json`. **False.** `92` is the total number of *baseline unresolved* unique values stored in `__DATA_CONST` (92 `__DATA_CONST` + 100 `scratch` = 192).
+  - In the actual 90 resolved values: **`__DATA_CONST` is 30 unique values / 81 slot occurrences** (30/30 unique and 81/81 slots match `ground_truth.json`). The remaining **60 unique values / 103 slots** are in `scratch` (11 match, 33 mismatch due to slot shift, 16 ambiguous under relative-offset `ground_truth.json`). Even across all 192 baseline values, `ground_truth.json` has only 91 unambiguous `__DATA_CONST` entries.
+- **Circular validation of the 60 `scratch` values**:
+  - `verify_vt5.py` ("87 correct, 0 wrong, 3 unknown of 90") checks an anchor-interpolation algorithm using **anchor interpolation with the exact same `known` bindings**, and with *weaker* rules (no `ordered` check, unconditionally uses `anchors[0][2]` as the prebuilt run, no gap check on extrapolation). Shared errors in `known` or linear-index assumptions won't be caught by it.
+
+---
+
+### 3. Are the remaining unresolved pointers the same class of problem as before?
+
+**For 90 of the 102, yes; for the 12 `__DATA` zero-region pointers, no — that claim is flatly wrong.**
+
+- Verified counts on the 102 remaining in A: 28 code never in dep `__DATA*`, 44 code in dep runs (0 lost to `min_words=8` — `in_dep_raw == in_dep_run == 44`), 18 `__DATA_CONST`, 12 `__DATA`. Dep owner counts match (`AppleEmbeddedAudio` 23, `AppleARMPlatform` 17, `AppleHIDTransport` 17, `IOAccessoryManager` 11, `IOHIDFamily` 10).
+- **FALSE CLAIM ([kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L149))**: *"only the ADRP-xref path could resolve them, and **no ADRP xref exists in the donor**."*
+  - **Every single one of the 12** `__DATA` zero-region values (11/11 in `AppleARMPlatform` at `0xfffffff005a6b958`..`0xfffffff005a6bad4`, 1/1 in `AppleDialogPMU` at `0xfffffff006b94d34`) **has an adjacent (`+1 insn`) `ADRP + STR x` xref in the donor's `__TEXT_EXEC`**. Both kexts have identical adjacent `ADRP+STRx` counts in `src` and `dst` (38/38 in `AppleARMPlatform`, 2/2 in `AppleDialogPMU`).
+  - Why `kctool.c` missed all 12: **`pagepair()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L595-L598)) and `pair_target()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L599-L603)) only handle `ADD` (`0x91000000`) and `LDR x` (`0xf9400000`), omitting `STR x` (`0xf9000000`)** (same omission in `build_dep_images()` at line 679–681). This is a missing-opcode bug, not a missing xref. (Whether `match_code()` resolves all 12 once `STR x` is added still needs to be tested.)
+
+---
+
+### 4. Other factual errors, weak reasoning, and unverified claims
+
+- **Misleading inline-port diagnosis ([kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L64-L72))**: `runA4.log` resolved 8 baseline-unresolved values (192 → 184) plus 1 value (`0xfffffff007b26a98`) shadowed before `in_data`. More importantly, **6 of the 6** baseline-unresolved values from `runA4` that `runA5` dropped actually **match `ground_truth.json`**. Inline mode didn't just "fail because dense anchors conflicted" — Phase 2's sparse cache threw away 6 valid hits without noting the trade-off.
+- **`multi_proto.py` "24/138" ([kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L135))**: Against `ground_truth.json`, `multi_computed.json` gives **21 ok, 94 wrong, 23 ambiguous** (total 138) — the report collapses ambiguous entries into "wrong" and does not match `ground_truth.json` directly.
+- **Unverified "19 ADRP-phase lines" attribution ([kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L52))**: No other file in `docs/` mentions "19 ADRP-phase lines", and all 12 merged `UNRESOLVED` lines in `runA3.log` merged onto `Private binding` lines, not `Relocated`/`ADRP` lines.
+- **Stale / inconsistent metadata**:
+  - [kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L5) says `2,028 → 2,448 lines` and `"Do not commit (per task)"`. Actual diff is **`2,051 → 2,448`** lines, and `kctool.c`, `docs/kctool-fixup-report.md`, and `docs/kc-tool-equivalent.md` are **already committed in `0c451f0`**.
+  - [kctool-fixup-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/kctool-fixup-report.md#L200-L204) says `docs/kc-tool-equivalent.md` wasn't edited; lines 131 and 138 *were* updated (while line 118 still shows `A：298 行、B：67 行` next to line 140's `310 行` / `71 行`).
+  - `verify-a4.rt` and `verify-b4.rt` are not on disk in `build/scratch/`, and `img4tool` with no args / `--help` does not print `Features: bvx2: no` (the report omits the exact flag used).
+- **Confirmed accurate**: `vtalign6/7/8` stats match `verify_vt6/7/8.py` (6: 100/5/4 of 109; 7: 35/8/2 of 45; 8: 61/3/2 of 66 — though subject to the same `verify_vt*.py` circularity caveat), and `n112-1588` metadata (42,418,204 B, Darwin 21.6.0 / `xnu-8020.241.44~1/RELEASE_ARM64_T8010`, all 3 missing kexts present in 15.8.8 and absent from `kc17`).
+
+---
+
+### Verdict: **NEEDS FIXES**
+
+Required fixes (detailed with snippets in [kctool-review-fix-plan.md](file:///home/hatch/.gemini/antigravity-cli/brain/5bd689bb-acde-4ceb-823f-5a48da5e6e72/kctool-review-fix-plan.md)):
+1. Add `STR x` (`0xf9000000`) to `pagepair()`, `pair_target()`, and `build_dep_images()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L595-L603), [kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L679-L681)) and re-test the 12 `__DATA` zero-region pointers.
+2. Fix `vt_build_anchors()` stale caching ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L927-L933)) (rebuild when `nbindings` grows, and run Phase 2 to a fixed point — or drop the cascading claim).
+3. Move `match_vtable()` after the exact `in_data` ADRP-xref/metaclass/vtable-header checks in `resolve_private()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1093-L1121)).
+4. Reject duplicate dst anchor positions (`present_pos[k] <= present_pos[k-1]`) or handle multi-occurrence anchors ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1011-L1013)).
+5. Bound or gate unbracketed extrapolation in `match_vtable()` ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1022-L1026)).
+6. Make `retry_deferred()` handle `kind == 3` range/alignment failures non-fatally ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L1420)), fix the diagnostic message for unresolved instructions ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L2188)), add the `build_vt_runs()` backing bounds check ([kctool.c](file:///home/hatch/workspace/ipod-touch7-ios18-port/tools/kc-tool/kctool.c#L901-L903)), hoist the inner-loop `malloc`/`free`, replace scalar `g_skip_consumer`, and flush `stdout` before `stderr`.
+7. Correct `docs/kctool-fixup-report.md` (and `docs/kc-tool-equivalent.md`): fix `92/92` → `30/30 unique (81/81 slots)`, remove "no ADRP xref exists in the donor", fix the `runA4` analysis, document `verify_vt5.py`'s circularity, replace `verify_vt5` with a direct `prebuilt.im4p.decompressed` verifier, fix `multi_proto.py` (21/94/23), line count (`2,051 → 2,448`), commit status (`0c451f0`), and `docs/kc-tool-equivalent.md` line 118.
+
+Let me know if you want me to apply the fixes from the plan (and confirm how strict you want `match_vtable()` to be on duplicate anchor positions and unbracketed extrapolation).

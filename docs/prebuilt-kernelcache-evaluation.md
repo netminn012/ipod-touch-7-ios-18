@@ -174,3 +174,28 @@ stock 228 件には `AppleBasebandD101`、`AppleBasebandPCI`、`AppleBasebandPCI
 - `data/DeviceTree.n112-ios18-draft-v4.json`（DT 突き合わせ）
 - `build/rootfs/extracted/com.apple.DriverKit-AppleBCMWLAN.dext`（WiFi dext）
 - `docs/kc-tool-equivalent.md`、`docs/kc-tool-investigation.md`、`docs/predevice-loose-ends.md`、`docs/fakefs-xystem-design.md`、`docs/15-files-report.md`
+
+---
+
+## Antigravity review (2026-12-29)
+
+Review run with `agy --dangerously-skip-permissions --mode plan --print` (full-access prompt: web search / GitHub precedent repos / Apple docs / ipsw.me allowed; anti-hallucination rules: evidence with file path + line or URL, unconfirmed items marked as such). Full raw output: `logs/agy-review-prebuilt-kernelcache.log` (16,802 B).
+
+**Verdict: NEEDS FIXES.**
+
+Findings verified by the operator against the actual files (confirmed):
+- `kernelcache.im4p` is actually 23,563,877 B, SHA-256 `fe1e40896f1d7ed2de730927a4b8b26dddc3838aa2fecca5b68fe9f897745fc7` — the doc's L24 figure 23,561,877 B is wrong.
+- Citation typos confirmed in the doc: L144 `docs/kc-tool-investigation.md` `§94` should be `L94`; L147 `docs/fakefs-xystem-design.md` `§52` should be `L52`.
+- `run.tool` L1599–1602 wraps the **compressed** IM4P (`img4 -i "$kc_src" -M im4m -o preboot/.../kernelcachd`), not the decompressed Mach-O — the doc's staging instruction is wrong.
+- `AppleSEPGenericTransfer` and `IOBiometricFamily` in the prebuilt's `__PRELINK_INFO` are `DTPlatformVersion 17.7` / `DTPlatformBuild 21H2` — i.e. 17.7 builds, contradicting the doc's "donor kernel + 13 injected kexts" framing and its L148 claim that SEP is unrelated to kernelcache choice. This interacts with the plan to try stock 18.7.12 `j171` sepOS first (`docs/custom-sepos-prep.md`).
+- WiFi: the dext contains `AppleBCMWLANChipManagerPCIe43452` (confirmed) but there is **no** `fileValidation43452ImagesSHA_array` (confirmed: only 4350/4355/4357/4377/4378/4387/4388/4399), and the `wlan.factory` check string is present — `wlan.factory=1` is load-bearing.
+- The doc's "ハプティクス（Taptic Engine）" label for `AppleTopCaseActuatorHIDDriver` is wrong: the project's own `docs/15-files-report.md` states N112 has no Taptic Engine (Haptics N/A).
+
+Findings NOT independently re-verified by the operator (recorded as unconfirmed, not as fact):
+- The exact 5-kext 17.7 replacement list (only 2 of the 5 platform versions confirmed by the operator's extraction; `AppleBiometricSensor`/`AppleBiometricServices`/`AppleMesaSEPDriver` platform versions not extracted).
+- "extra 0 holds 18 kexts, not 13".
+- The 9 shifted `CFBundleVersion` entries in §3.1: the operator's regex extraction over the raw `__PRELINK_INFO` segment agreed with the doc's versions for 10 entries, but that extraction is unreliable (871 hits including duplicates and trailing data), so the review's claim is neither confirmed nor refuted by the operator's check.
+- The 3 `__PLK_TEXT_EXEC` patch identifications (`AppleImage4` trust-eval bypass, `AppleARMPMU` NULL-guarded `retain()`, `APFS` ARV/root-hash disable), the 35-byte `scratch+0x0` trampoline, and the `__TEXT_EXEC` patch relabeling (CTRR/KTRR lock disable, `arm_vm_init.c`, `OSPrelinkKextCount`) — not re-disassembled by the operator.
+- `AppleHIDTransportUART` personality details (no `IONameMatch`/`IOPropertyMatch`).
+
+Required fixes per the review: document the 17.7 biometric/SEP kexts and decide the sepOS pairing (17.7 vs 18.7.12 `j171`); replace §2.2 with the identified patch owners/effects; fix §2.1 patch labels and document the `scratch` trampoline; fix the §3.1 versions; correct §3.4 (`AppleHIDTransportUART`, `AppleProxDriver` absent from N112 15.8.8); update §5 (WiFi) with the `wlan.factory=1` note; fix the im4p size, staging input (compressed IM4P), and the `§94`/`§52` typos.

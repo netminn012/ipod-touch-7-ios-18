@@ -1,0 +1,85 @@
+Using the prebuilt iPhone 7 iOS 18 kernelcache (`refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p`) directly on an iPod touch 7 (`N112AP` / `iPod9,1`) is **not sound as evaluated in [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md)**. As a *conditional Stage 1 (headless SSH) test artifact*, it might boot — but the evaluation document misstates what the binary actually contains, fails to identify **all 3 `__PLK_TEXT_EXEC` patches**, misses a **35-byte executable trampoline**, misses **5 replaced iPadOS 17.7 SEP/biometric kexts**, scrambles **9 of 13 kext versions**, and gives a **wrong staging command**.
+
+I have also created a remediation plan artifact for your approval before editing any files: [prebuilt_kernelcache_review_plan.md](file:///home/hatch/.gemini/antigravity-cli/brain/c03adf72-a862-4190-8e19-a86f5728c59f/prebuilt_kernelcache_review_plan.md).
+
+---
+
+### Findings (with Evidence)
+
+#### 1. **MAJOR — 5 donor 18.7.12 SEP/biometric kexts were *replaced* with iPadOS 17.7 (`21H2`) builds (missed completely)**
+- **Claim reviewed:** [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L10) ("donor kernel + 13 injected kexts"), [L56](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L56) ("all prelink kext code/data identical to donor"), [L61](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L61) (`extra 0` holds the 13 injected kexts), and [L148](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L148) ("SEP is unrelated to kernelcache choice").
+- **Actual binary evidence:** `extra 0` (`0xfffffff007ce0000..0xfffffff007f24000`) holds **18 kexts**, not 13. Because the evaluation only compared bundle-ID sets, it missed that 5 donor kexts were relocated into `extra 0` and replaced with `DTPlatformVersion 17.7` / `DTPlatformBuild 21H2` builds (matching [run.tool](file:///home/hatch/workspace/ipod-touch7-ios18-port/refs/iphone-7-7p-ios-18/run.tool#L10-L12) "Touch ID (iPad 7 17.7 stack)"):
+  - `com.apple.driver.AppleBiometricSensor`: donor `0xfffffff00531ed80` (`0xb45c` B) → prebuilt `0xfffffff007e4ed00` (`0xad05` B)
+  - `com.apple.driver.AppleBiometricServices`: donor `0xfffffff0058c9780` (`0xd26` B) → prebuilt `0xfffffff007ebe440` (`0xd26` B)
+  - `com.apple.driver.AppleMesaSEPDriver`: donor `0xfffffff0055a8040` (`0x76b4` B) → prebuilt `0xfffffff007e88700` (`0x70eb` B)
+  - `com.apple.iokit.AppleSEPGenericTransfer`: donor `0xfffffff0055a39c0` (`0x1214` B) → prebuilt `0xfffffff007e14040` (`0x1268` B)
+  - `com.apple.iokit.IOBiometricFamily`: donor `0xfffffff0055a4c00` (`0x3440` B) → prebuilt `0xfffffff007e2d2c0` (`0x3418` B)
+- **Risk:** Directly contradicts [custom-sepos-prep.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/custom-sepos-prep.md#L12) and [L80](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/custom-sepos-prep.md#L80), which plan to try **stock 18.7.12 `j171` sepOS** first. Using prebuilt pairs a **17.7 `AppleSEPGenericTransfer`/biometric stack** with an **18.7.12 sepOS** (or forces switching to a 17.7 sepOS, which requires `ModuleACM`/`lockdownd`/`MessageProtection.plist` fixes per [custom-sepos-prep.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/custom-sepos-prep.md#L81)).
+
+#### 2. **MAJOR — All 3 `__PLK_TEXT_EXEC` patches were "unidentified" in the doc; two globally disable Image4 and APFS Root Hash/ARV verification**
+- **Claim reviewed:** [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L84) ("could not identify owning kext").
+- **Actual disassembly (`llvm-mc-23`) + inner Mach-O segment mapping:**
+  1. `0xfffffff005a60888` (8 B) — **`com.apple.security.AppleImage4`** (`__TEXT_EXEC +0x13888`, base `0xfffffff005a4d000`): stubbed to `mov x0, #0; ret`. Nearby strings: `Img4DecodePerformTrustEvaluationWithCallbacks: %d`, `Img4DecodePerformManifestTrustEvaluationWithCallbacks: %d`, `.AppleImage4`. **Disables Image4 trust evaluation.**
+  2. `0xfffffff005e586f4` (12 B) — **`com.apple.driver.AppleARMPMU`** (`__TEXT_EXEC +0x66f4`, base `0xfffffff005e52000`): replaces `ldr x8,[x0]; ldr x8,[x8,#0x20]; blr x8` with `cbz x0, #36; bl __ZNK8OSObject6retainEv; nop` (NULL-check + devirtualized `retain()`). Runtime effect on N112 `D2333` PMU is **unconfirmed**.
+  3. `0xfffffff0066f189c` (8 B) — **`com.apple.filesystems.apfs`** (`__TEXT_EXEC +0x9289c`, base `0xfffffff00665f000`): stubbed to `mov x0, #0; ret`. Nearby strings: `is_arv_enabled`, `is_root_hash_authentication_required_ios`, `is_root_hash_authentication_required`; callers include `Graft of an unsealed image` (`0xfffffff0066a782c`), `handle_mount` (`0xfffffff0066f117c`), `authenticate_root_hash` (`0xfffffff0066f1abc`). **Globally disables APFS ARV / root-hash enforcement.**
+
+#### 3. **MAJOR — `__TEXT_EXEC` patches (51 B) are mislabeled, and a 35-byte executable trampoline in `scratch` was completely missed**
+- **Claim reviewed:** [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L16), [L61](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L61), [L69-L72](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L69-L72). The doc took nearest exported symtab names blindly and called them "79 B of SoC-common code paths."
+- **Actual disassembly:**
+  - `0xfffffff0071e0468` (3 B) and `0xfffffff0073559e0` (3 B): both NOP `msr S3_4_C15_C2_2, x17`/`x8` immediately after writing `S3_4_C15_C2_3` and `S3_4_C15_C2_4` (`CTRR_LOCK` / `KTRR_LOCK_EL1` — confirmed via web search; primary source URL not fetched separately). `0xfffffff0073559e0` is near `bsd_arm64.c` / `/chosen/lock-regs` / `amcc`, **not** trust-cache lookup (`_pmap_lookup_in_static_trust_cache+0x2a6c` is a symtab-distance artifact).
+  - `0xfffffff00735b1f4`–`0xfffffff00735b21c` (37 B diff): in **`arm_vm_init.c`** (nearby strings: `EXTRADATA is in an unexpected place`, `TrustCache region`, `auxkc_base`), **not** `_ml_get_wake_timebase`. It maps `scratch` (`0xfffffff007f24000`, `0x4000` B) and **`b 0xfffffff007f24000`** (`scratch+0x0`).
+  - **`scratch+0x0` (`0xfffffff007f24000`) holds 35 nonzero bytes of executable code** (missed by the doc): `adrp x0, 0xfffffff007ce0000; mov x1, #0x244; lsl x1, x1, #12; mov x2..x6, #0; bl 0xfffffff00735b348; b 0xfffffff00735b220` — mapping `extra 0` (`0x244000` B) before resuming `arm_vm_init.c`.
+  - `0xfffffff0077faf8c` (4 B) and `0xfffffff0077fafc8` (4 B): NOP two `tbnz w0, #31` error branches near `OSPrelinkKextCount` / `%u prelinked kexts`, **not** `OSIterator::operator delete`.
+
+#### 4. **MODERATE — 9 of 13 `CFBundleVersion` entries in §3.1 are wrong (shifted rows)**
+- **Claim reviewed:** [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L97-L113).
+- **Verified `__PRELINK_INFO` values (and `DTPlatformVersion / DTPlatformBuild`):**
+  - `AppleAD81006`: doc `19` → actual **`640.8`** (`16.6 / 20G69`)
+  - `AppleCS42L71Audio`: doc `200.5` → actual **`550.3`** (`15.8 / 19H402`)
+  - `AppleChestnutDisplayPMU`: doc `1.0.0` → actual **`1`** (`16.6 / 20G64`)
+  - `AppleHIDTransportUART`: doc `1` → actual **`5100.32`** (`15.8 / 19H402`)
+  - `AppleMaggieARCAudio`: doc `1` → actual **`550.3`** (`15.8 / 19H402`)
+  - `ApplePinotLCD`: doc `640.8` → actual **`1.0.0`** (`16.6 / 20G64`)
+  - `AppleProxDriver`: doc `1.0.1` → actual **`19`** (`16.6 / 20G67`) — **absent from N112 15.8.8**
+  - `AppleSN2400Charger`: doc `5100.32` → actual **`1.0.1`** (`15.8 / 19H402`)
+  - `AppleVirtualMCA`: doc `550.3` → actual **`1`** (`15.8 / 19H402`)
+  - (Correct: `IOBorealisOwl 200.5` [`17.7/21H442`], `AppleC26Charger 1.0.1` [`16.6/20G67`], `AppleCS35L26Amp 640.8` [`16.6/20G69`], `AppleD2333PMU 1.0.1` [`15.8/19H402`].)
+- Also clarify kext count: **241 prelink dict entries = 240 unique bundle IDs** (`com.apple.driver.AppleUSBHostMergeProperties` appears twice in both donor [228/227] and prebuilt [241/240]).
+
+#### 5. **MODERATE — Overstated "iPhone 7 kexts simply will not load" claim & non-matching kext details**
+- **`AppleHIDTransportUART`** ([L132](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L132)): its `IOKitPersonalities` has **NO `IONameMatch` and NO `IOPropertyMatch`** — only `IOProviderClass = IOSerialStreamSync` and `IOMatchCategory = AppleHIDTransportDeviceUART`. The string `IOSerialStreamSync` exists in donor `IOSerialFamily`, and `AppleHIDTransportUART`'s binary contains `hid-transport,uart` and `function-reset`, so it likely rejects non-matching UART nubs in `probe()`, **but** the doc did not prove that. Runtime behavior in `probe()` is **unconfirmed**.
+- **`AppleCS42L71Audio`, `AppleCS35L26Amp`, `AppleMaggieARCAudio`**: confirmed `IONameMatch` strings (`audio-control,cs42l71`, `audio-control,cs35l26`, `audio-control,maggie-arc`) have 0 matches in [DeviceTree.n112-ios18-draft-v4.json](file:///home/hatch/workspace/ipod-touch7-ios18-port/data/DeviceTree.n112-ios18-draft-v4.json) (N112 uses `cs42l81` / `cs35l19`).
+- **`AppleTopCaseActuatorHIDDriver`** ([L15](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L15), [L117](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L117)): **not** an internal Taptic Engine driver — N112 15.8.8's personality is `Magic Trackpad 2 (USB) - AppleActuatorHIDEventDriver`. iPod touch 7 has no Taptic Engine ([15-files-report.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/15-files-report.md#L55); Apple specs: https://support.apple.com/en-us/111955).
+- **`AppleC26Charger`, `AppleAD81006`, `IOBorealisOwl`, `AppleVirtualMCA`**: 0 compatible-string hits in DT v4 (whether they attach dynamically/programmatically is **unconfirmed**). `AppleProxDriver` is not present in N112 15.8.8 at all.
+- **Baseband kexts**: confirmed donor `iPad7,11` 18.7.12 and prebuilt both contain `AppleBasebandD101`, `AppleBasebandPCI`, `AppleBasebandPCIICEControl`, `AppleBasebandPCIICEPDP`; `baseband` has 0 occurrences in DT v4. Prebuilt uses the ICE variant ([run.tool](file:///home/hatch/workspace/ipod-touch7-ios18-port/refs/iphone-7-7p-ios-18/run.tool#L10-L14), [L227-L233](file:///home/hatch/workspace/ipod-touch7-ios18-port/refs/iphone-7-7p-ios-18/run.tool#L227-L233)); these are unchanged from donor.
+
+#### 6. **MODERATE — WiFi BCM4345 vs BCM4355: firmware SHA validation gap missed**
+- **Confirmed:** [com.apple.DriverKit-AppleBCMWLAN](file:///home/hatch/workspace/ipod-touch7-ios18-port/build/rootfs/extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN) *does* contain `AppleBCMWLANChipManagerPCIe43452`, `kBCOM43452ChipOTP`, `kBCOM43452ChipCores`, `kBCOM43452ChipUserOTP`, `isValid5GHzRx4345Calibration`, and `AppleBCMWLANProvisioningManager::addRx4345Cal()`, alongside `4355` equivalents. `Firmware/` only ships `C-4355__s-C1` and `PlatformConfig/iOS/` only ships `ruddera`/`rudderb`.
+- **Missed risk:** `fileValidation*ImagesSHA_array` covers `4350`, `4355`, `4357`, `4377`, `4378`, `4387`, `4388`, `4399` — there is **NO `fileValidation43452ImagesSHA_array`**. The dext checks `wlan.factory` (`chip:%d, embedded:%d, wlan.factory[0x%08x], allow:%d, skipVerification:%d`), making `wlan.factory=1` load-bearing. Also note N112 DT v4 lists `wlan-pcie,bcm4345` / `wifi-chipset: "43452"` (the 2 text hits for `4355` in DT v4 are unrelated hex `SOCUVD`/`CUDV` substrings). Actual runtime WiFi bring-up with `C-43452__s-A3` and `baccus-2-PlatformConfig.plist` remains **unconfirmed**.
+
+#### 7. **MODERATE — Wrong prebuilt file size & wrong staging input instruction**
+- [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L24) reports `kernelcache.im4p` as `23,561,877 B`. Actual size is **`23,563,877 B`** (`0x1678e65`, SHA-256 `fe1e40896f1d7ed2de730927a4b8b26dddc3838aa2fecca5b68fe9f897745fc7`).
+- Direct pure-Python Apple LZSS (`complzss`, `adler=0xf733841b`, `uncomp_sz=51085312`, `comp_sz=23563467`) decompression **confirmed** an exact byte-for-byte match to `build/scratch/prebuilt.im4p.decompressed` (`51,085,312 B`, SHA-256 `dd4a97d811324d9ac65122cb52e310d58d85ec08474d05590d2275e876b16f07`).
+- [L147](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L147), [L159](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L159), and [L161](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L161) say to wrap the **decompressed** 51 MB raw Mach-O (`prebuilt.im4p.decompressed`). [run.tool](file:///home/hatch/workspace/ipod-touch7-ios18-port/refs/iphone-7-7p-ios-18/run.tool#L1599-L1602) wraps the **compressed IM4P** (`img4 -i "$kc_src" -M im4m -o preboot/.../kernelcachd`).
+
+#### 8. **Donor kernel claim — partially confirmed, provenance partly `unconfirmed`**
+- **Confirmed locally:** Both `build/kernelcache/kernelcache.decompressed` (from `build/kernelcache/kernelcache.release.ipad7c`, IM4P desc `KernelCacheBuilder_release-2931.140.3`, `bvx2`) and `prebuilt.im4p.decompressed` share the exact kernel string `Darwin Kernel Version 24.6.0: Tue Jul 21 20:48:55 PDT 2026; root:xnu-11417.140.69.706.66~1/RELEASE_ARM64_T8010`, and 14/18 donor segments match byte-for-byte.
+- **External verification:** `https://api.ipsw.me/v4/device/iPad7,11?type=ipsw` confirms `iPad7,11` `18.7.12` (`22H390`) released `2026-11-09T18:27:50Z` (signed) — and `18.7.13` (`22H401`, `2026-12-21T18:50:38Z`) is now also signed. External GitHub repos verified accessible (HTTP 200): https://github.com/amy-and-nicole/iphone-7-7p-ios-18, https://github.com/amy-and-nicole/iphone-7-7p-ios-16, https://github.com/asdfugil/ipad6-ipados18.
+- **`unconfirmed`:** I did not re-fetch `kernelcache.release.ipad7c` directly from Apple's `22H390` IPSW ZIP in this session, so the link between the local donor file and Apple's `22H390` IPSW rests on [predevice-loose-ends.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/predevice-loose-ends.md#L31-L35).
+
+#### 9. **MINOR — Citation typos**
+- [L144](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L144): `docs/kc-tool-investigation.md` `§94` should be **`L94`**.
+- [L147](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md#L147): `docs/fakefs-xystem-design.md` `§52` should be **`L52`**.
+
+---
+
+### Verdict: **NEEDS FIXES**
+
+Required fixes before treating [prebuilt-kernelcache-evaluation.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/prebuilt-kernelcache-evaluation.md) as a valid Stage 1 sign-off:
+1. Document the **5 replaced iPadOS 17.7 (`21H2`) biometric/SEP kexts** in `extra 0` and revise the false SEP claim at L148 against [custom-sepos-prep.md](file:///home/hatch/workspace/ipod-touch7-ios18-port/docs/custom-sepos-prep.md#L12) (decide whether Stage 1 pairs prebuilt with 17.7 or 18.7.12 `j171` sepOS).
+2. Replace §2.2 ("unidentified kext") with the real owners and effects: **`AppleImage4` trust-eval bypass**, **`AppleARMPMU` NULL-guarded devirtualized `retain()`**, and **`APFS` ARV/root-hash disable**.
+3. Fix §2.1's mislabeled `__TEXT_EXEC` patches (CTRR/KTRR `S3_4_C15_C2_2` lock disable, `arm_vm_init.c`, `OSPrelinkKextCount`) and document the **35-byte `scratch+0x0` trampoline** that maps `extra 0`.
+4. Fix all **9 shifted `CFBundleVersion` entries** in §3.1, add `DTPlatformVersion`/`DTPlatformBuild`, clarify 241 dict entries / 240 unique IDs, and remove the false Taptic Engine claim for `AppleTopCaseActuatorHIDDriver`.
+5. Correct §3.4 on `AppleHIDTransportUART` (no `IONameMatch`/`IOPropertyMatch`; disassemble `probe()` or mark runtime filtering `unconfirmed`) and note `AppleProxDriver` is absent from N112 15.8.8 plus DT v4's 0 hits for `ad81006`/`c26`/`borealis`/`virtual-mca`.
+6. Update §5 (WiFi) to note the missing `fileValidation43452ImagesSHA_array` makes `wlan.factory=1` load-bearing, and keep runtime bring-up marked `unconfirmed`.
+7. Fix `kernelcache.im4p` size (`23,561,877` → **`23,563,877 B`**), record the verified LZSS decompression hash match, change staging instructions to wrap the **compressed IM4P** (matching [run.tool](file:///home/hatch/workspace/ipod-touch7-ios18-port/refs/iphone-7-7p-ios-18/run.tool#L1602)), and fix the `§94`/`§52` typos.

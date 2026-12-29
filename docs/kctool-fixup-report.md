@@ -280,3 +280,27 @@ install-time wrapping flow.
   `ground_truth.json`, `slot_info.json`, `unres_classify.json`.
 - 15.8.8 donor extraction: `build/scratch/n112-1588/`.
 - Nothing committed, nothing pushed.
+
+---
+
+## Antigravity review (2026-12-29)
+
+Review run with `agy --dangerously-skip-permissions --mode plan --print` (original prompt, before the full-access / anti-hallucination instructions were added). Full raw output: `logs/agy-review-kctool-fixup.log` (14,140 B).
+
+**Verdict: NEEDS FIXES.**
+
+Findings verified by the operator against the actual files (confirmed):
+- `pagepair()` / `pair_target()` (`tools/kc-tool/kctool.c` L541–548) handle only `ADD` (`0x91000000`) and `LDR x` (`0xf9400000`) — `STR x` (`0xf9000000`) is omitted. The report's claim that "no ADRP xref exists in the donor" for the 12 `__DATA` zero-region values is therefore wrong as stated; the xrefs were missed by a missing opcode, not absent.
+- `vt_build_anchors()` stale cache (`kctool.c` L965–966: `if (r->anchors_built) return; r->anchors_built = true;`) — Phase 2 bindings cached later are never seen as anchors by already-visited runs, breaking the claimed cascading.
+- Duplicate dst anchor positions accepted (`kctool.c`: ordering check is `<`, not `<=`).
+- Unbracketed extrapolation in `match_vtable()` with no gap/distance check.
+- `resolve_private()` calls `match_vtable()` before the exact `in_data` ADRP-xref / metaclass / vtable-header checks (`kctool.c` L1093).
+- Report §"92/92 unambiguous `__DATA_CONST` matches" (L115–116) is wrong as stated: 92 is the total baseline-unresolved count in `__DATA_CONST`, not the resolved count.
+- Report L5 metadata stale: actual line diff is 2,051 → 2,448 (verified via `git show 0c451f0^`), and `kctool.c` + both docs were already committed in `0c451f0` despite the "Do not commit" note.
+- Verification counts themselves are credible: `runA3.log` 310 UNRESOLVED lines, `runA5.log` 126 (verified by grep).
+
+Findings NOT independently re-verified by the operator (recorded as unconfirmed, not as fact):
+- The 12 individual ADRP+STR xrefs in the donor (mechanism confirmed, individual xrefs not re-checked).
+- `verify_vt5.py` circularity details, `multi_proto.py` 21/94/23 recomputation, "20 of 90 resolved values from duplicate-anchor runs", "5 of 90 rely on extrapolation", and the `0xfffffff007b26a98` hijack claim.
+
+Required fixes per the review: add `STR x` to `pagepair()`/`pair_target()`/`build_dep_images()` and re-test the 12 `__DATA` zero-region pointers; fix `vt_build_anchors()` stale caching; move `match_vtable()` after exact `in_data` checks; reject duplicate dst anchor positions; bound/gate unbracketed extrapolation; fix `retry_deferred()` `kind == 3` handling and diagnostics; correct the report (92/92 → 30/30 unique, remove the "no ADRP xref" claim, fix `runA4` analysis, line count, commit status).
