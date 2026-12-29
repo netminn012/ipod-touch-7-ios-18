@@ -30,14 +30,14 @@
 | rootfs dmg (IPSW 内) | `098-68748-067.dmg`、4,813,157,696 B、SHA-256 `c51efcad93b69cd20c8860c847ebeab05c6ca59969e826bcab03a08443db7483` |
 | rootfs dmg の形式 | UDIF (koly)、GPT + Apple_APFS パーティション、**LZFSE 圧縮** (chunk type `0x80000007`、5,299 チャンク)。`ipsw disk dmg` では展開できず（空ファイル＋ `failed to open decrypted file`）、`ipsw disk apfs` は `file is not an APFS file` で弾かれる |
 | 展開方法 | 新規ツール `tools/dmg-extract/` (go-apfs `pkg/disk/dmg` を使用。`tools/apfs-extract/` と同じ Go 1.27.5 / go-apfs v1.0.37)。Apple_APFS パーティションを展開 |
-| 展開後 rootfs | `build/15-files/root15.dmg`、6,845,104,128 B ではなく実測 6.8 GB、SHA-256 `145544ac3966e4af693cf74f62f56e0c704d02cd1227e4c127a3e84850d616d4`、先頭 `4e585342` (NXSB、APFS として妥当) |
+| 展開後 rootfs | `build/15-files/root15.dmg`、6,845,104,128 B（実測 6.8 GB 相当）、SHA-256 `145544ac3966e4af693cf74f62f56e0c704d02cd1227e4c127a3e84850d616d4`、先頭 `4e585342` (NXSB、APFS として妥当) |
 | 全量ウォーク | `logs/root15-walk.txt`、322,586 パス |
 | 抽出ツール | `tools/apfs-extract/apfs-extract`（既存）。注意: ファイル指定の抽出は `<outdir>/<basename>/<basename>` の二重ネストになる癖があるため、抽出後に 8 件を一段繰り上げて修正済み（ProgressUI ロゴ 6 件、N112AP-Info.plist、baccus-2-PlatformConfig.plist）。ディレクトリ指定の抽出は正しい |
 | 抽出先 | `build/15-files/files/`（rootfs 相対パスを維持。`build/rootfs/extracted/` の慣習に倣った） |
 | SHA-256 マニフェスト | `logs/15-files.sha256`（108 件） |
 
 `build/15-files/` には中間物として UDIF 原本 (`098-68748-067.dmg`、4.5 GB) と
-展開後 rootfs (`root15.dmg`、6.8 GB) も残してある。合計約 11.3 GB。
+展開後 rootfs (`root15.dmg`、6.8 GB) も残してある。合計約 11.66 GB（11,658,261,824 B）。
 オーバーレイのステージングが終われば削除可（再抽出は IPSW から可能）。
 
 ## 2. インベントリ
@@ -57,7 +57,7 @@ N112 に読み替えたもの。ファイル数は抽出後の実ファイル数
 | 8 | `System/Library/ThermalMonitor/N112AP-Info.plist` | 抽出済み | 1 | §4 項番 1：UPO / batteryParams / ChemID を含まない。`contextualClampParams` は lowParamsBL / syntheticSOCType / cameraFloorGPU / cameraFloorCPU / lowNotificationLimits のみ |
 | 9 | `System/Library/PrivateFrameworks/ProgressUI.framework/apple-logo*~iphone.png` | 抽出済み | 6 | `apple-logo@2x`、`apple-logo-black@2x`、`apple-logo-n84@2x`、`apple-logo-black-n84@2x`、`apple-logo-1792-SRD@2x`、`apple-logo-black-1792-SRD@2x`（CgBI PNG、300×300 / 376×376）。7 Plus の @3x ロゴとは別物。N112 は @2x 1136×640 のためこの 6 件が該当 |
 | 10 | `Firmware/AOP/aopfw-n112aop.im4p` | 抽出済み | 1 | rootfs 由来ではなく **IPSW の Firmware/AOP/ から直接取得**（430,365 B）。iPhone 7 の `aopfw-t8010aop.im4p` に対応する N112 名義のファイル |
-| 11 | Haptics (`Tunings/N112/Haptics/hapticengineconfig.plist`) | **N/A** | 0 | `Tunings/N112/` に Haptics は無い（AU / VAD / VPV3 のみ、52 パスを全確認）。Taptic Engine 非搭載のため `haptics_fullstrength.py` の入力が存在しない。`run.tool` の haptics 工程は N112 では対象外 |
+| 11 | Haptics (`Tunings/N112/Haptics/hapticengineconfig.plist`) | **N/A** | 0 | `Tunings/N112/` に Haptics は無い（AU / VAD / VPV3 のみ、52 パス＝ファイル 49 件＋ディレクトリ 3 件を全確認）。Taptic Engine 非搭載のため `haptics_fullstrength.py` の入力が存在しない。`run.tool` の haptics 工程は N112 では対象外 |
 | 12 | `Compass.app` | **N/A** | 0 | 15.8.8 N112 rootfs の全量走査で `Compass.app` は 0 件。`CompassCalibrationViewService.app` はあるが別物（サービスアプリ）。dmfix / Compass 工程は対象外 |
 | 13 | キャリアバンドル (`System/Library/Carrier Bundles/iPhone/`) | **N/A** | 0 | 15.8.8 N112 rootfs の全量走査で `Carrier Bundles` は 0 件。モデム無しのため bbspoof / CommCenter / ベースバンドリンクと合わせて不要（適応計画 §2 の不要表と一致） |
 | 14 | thermalmonitord（18 側バイナリのパッチ） | **完了** | — | 15-files ではないが本ワークストリームの所管。詳細は §3 |

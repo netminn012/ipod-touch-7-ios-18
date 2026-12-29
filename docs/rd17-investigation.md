@@ -90,7 +90,7 @@ L701–705（`#ifdef REAL_SPLIT` 内、L695 から始まるブロック）：
 - adaptation.md §3 はゲートを無条件の記述として扱っているが、正確には **`#ifdef REAL_SPLIT` 付き**である。
 - `build_rd17.sh` L26–34：`COMPILE=1 REAL_SPLIT=1` のときだけ `-DREAL_SPLIT` でコンパイルされる。無指定でコンパイルするとドライランになり、`MODE_NAME` は `DRY RUN`、migrator には `-n` が付き（L709–711）、`backup_activation()` の呼び出しも `have_user`／`bk_files` ゲートもコンパイルされない。
 - 実際に使う同梱バイナリ `tools/rd17/rd17payload` については、`build_rd17.sh` L26 の注記「The shipped tools/rd17/rd17payload is the REAL SPLIT v21 build」および `run.tool` L2068–2070（`built by tools/rd17/build_rd17.sh with REAL_SPLIT=1, v21`）により、ゲート入りとみなす。**本タスクではバイナリの実物検証はしていない**（読み取り対象は `.c` のみ、実行・コピー禁止のため）。バイナリとソースの対応は注記の記載に依存する。
-- 実績：`run.tool` L2072 の注記によれば、これまでの実分割は run 20 の 1 回のみ（stock iPad 7 sepOS 使用）。アクティベート済み iPhone 7 での成功例であり、未アクティベート機での実行例はリポジトリ内に無い。
+- 実績：`run.tool` L2072 の注記によれば、これまでの実分割は run 20 の 1 回のみ（iPad 7 の stock sepOS をソースとして iPhone 7 をターゲットにした実分割）。アクティベート済み iPhone 7 での成功例であり、未アクティベート機での実行例はリポジトリ内に無い。
 
 ## 3. `bk_files` が 0 になる条件
 
@@ -115,7 +115,7 @@ L701–705（`#ifdef REAL_SPLIT` 内、L695 から始まるブロック）：
 | 条件 | ソース | 結果 |
 |---|---|---|
 | Data ボリュームが見つからない | L575–579 | `nodata`、即 `goto out` |
-| gigalocker が上がらない（`idp != 0`） | L609–612 | `init_data_protection failed: NOT touching Data`、`goto out`。`gl != 0` だけでは止まらない（L613 の注記通り、`idp` のみがゲートする） |
+| `init_data_protection` 失敗（`idp != 0`） | L609–612 | `init_data_protection failed: NOT touching Data`、`goto out`。`gl != 0` だけでは止まらない（L613 の注記通り、`idp` のみがゲートする） |
 | Data マウント失敗（`mrc != 0`） | L660–664 | `Data mount failed`、`goto out` |
 | Data マウントが 25 秒ハング | L624–637 | stackshot 2 回→5 分待機→`reboot(4)`（`RB_NOSYNC`）で return。ゲートにも migrator にも到達しない |
 | User ボリュームが既に存在 | L696–700 | `have_user` ゲートで `goto out`（分割済みのため再実行しない） |
@@ -130,7 +130,7 @@ L701–705（`#ifdef REAL_SPLIT` 内、L695 から始まるブロック）：
 ### コード上の扱い
 
 - `backup_activation()` は `activation_records` の有無を検査しない。存在すればコピーし、無ければその分が 0 件寄与するだけである（L362–375：`opendir` 失敗で `continue`）。
-- `activation_records` はカウント対象の 7 系統のうち 1 系統に過ぎない。残りの 6 系統（Lockdown、wireless Prefs、FairPlay、keybags、mobile Prefs、root Prefs）＋`Library/internal` はアクティベーションの有無と独立に存在しうる。
+- `activation_records` はカウント対象の 8 系統（固定 6 経路＋`activation_records`＋`internal`）のうち 1 系統に過ぎない。残りの 7 系統（固定 6 経路：Lockdown、wireless Prefs、FairPlay、keybags、mobile Prefs、root Prefs、＋`Library/internal`）はアクティベーションの有無と独立に存在しうる。
 - したがって **`activation_records` 不在だけでは `bk_files` は 0 にならない**。adaptation.md §3 の「`mobile/Library/Preferences` 等も数えるため 0 件にならない可能性はある」は正しく、さらに言えば `activation_records` は寄与のごく一部である。
 
 ### 分割して問題ないか
@@ -147,9 +147,9 @@ L701–705（`#ifdef REAL_SPLIT` 内、L695 から始まるブロック）：
 
 ### 事前検証の方法（実機前・VM 外の確認）
 
-ドライランビルドでは `backup_activation()` 自体がコンパイルされないため、ドライランで `bk_files` を測ることはできない。代わりに、実分割の前に次のいずれかで Data の内容を確認する：
+ドライランビルドでは `backup_activation()` の呼び出しがコンパイルされないため（関数定義自体が `#ifdef REAL_SPLIT` 内かは未確認）、ドライランで `bk_files` を測ることはできない。代わりに、実分割の前に次のいずれかで Data の内容を確認する：
 
-1. **既存の脱獄環境（iOS 15）から Data の対象経路を数える。** `/mnt2/` 相当の Data 直下で、6 経路と `containers/Data/System/*/Library/{activation_records, internal}` 内の読取可能な通常ファイル数を数える。これが `bk_files` の予測値になる。ただし ramdisk マウント時と通常起動時ではデータ保護クラスの読取可否が異なる可能性があるため、通常起動時の件数は上限値として扱う。N112 はパスコード無しが前提（adaptation.md §3 付記）のため、差は小さい見込みだが未確認。
+1. **既存の脱獄環境（iOS 15）から Data の対象経路を数える。** `/mnt2/` 相当の Data 直下で、6 経路と `containers/Data/System/*/Library/{activation_records, internal}` 内の読取可能な通常ファイル数を数える。これが `bk_files` の予測値になる。ただし ramdisk マウント時と通常起動時ではデータ保護クラスの読取可否が異なる可能性があるため、通常起動時の件数は上限値として扱う。N112 のパスコード状態は未確認（adaptation.md §3 付記）のため、データ保護クラスによる読取可否の差は断定できない。
 2. **RD17 実実行時の画面・ログで確認する。** `backup: N files, M dirs, K unreadable` の行と、ゲート停止時の `no backup: migrator NOT run` を見る。ゲート停止は no-op のため、確認後に原因を潰して再試行できる。
 
 ### 回避の方法（`bk_files == 0` だった場合）

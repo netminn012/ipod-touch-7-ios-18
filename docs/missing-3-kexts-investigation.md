@@ -13,8 +13,7 @@ see docs/missing-3-kexts-investigation.md".
 
 ## 1. Other sources — verdict: none. Only Darwin 21.
 
-Checked 8 other kernelcaches (plus the N112 baseline, kc17 and the donor,
-which were already known negative). **All 3 bundle IDs are absent from
+Checked 8 kernelcaches in total: 6 other candidates, plus kc17 and the donor (already known negative). The N112 baseline is the only source. **All 3 bundle IDs are absent from
 every one.** The 3 kexts exist only in N112 15.8.8.
 
 | Candidate | iOS | Darwin | xnu | Kexts | Result |
@@ -36,18 +35,22 @@ Hashes (IPSW SHA-256 / kernelcache IMG4 SHA-256 / decompressed KC SHA-256):
 
 | Candidate | IPSW SHA-256 | KC IMG4 SHA-256 | KC decompressed SHA-256 |
 |---|---|---|---|
-| iPhone 8 16.7.16 | 601cb23e740dacf8b61271fe02ffd5b3c146b518abb5a6e6b286e5f0475fe43b | a2088b9dd36436c930eb9a6bcbcb48535e6de7a43a54f7f61ac75c53f678c676 | (decompressed 51,019,804 B) |
+| iPhone 8 16.7.16 | 601cb23e740dacf8b61271fe02ffd5b3c146b518abb5a6e6b286e5f0475fe43b | a2088b9dd36436c930eb9a6bcbcb48535e6de7a43a54f7f61ac75c53f678c676 | d41bdecb25fe2cf95fd59df26dfcff7987504ec51fc0624946bebb4354512659 |
 | iPhone X 16.7.16 | ece1194f7e233e9109c5790a8d23a4564a10a254e15ec5b09978a343265568fb | 2d6a13d040aaf87cec09bb6906d43e9bd8cea951e43d1aa1cd62707dfdc5aaec | 1c1e2d36a0c0daef07e4c6d2ac544eed08ab8e17a045ce8f95195a099bdadcc4 |
 | iPad 7 16.6.1 | 47c895be79441c0f1e64c4635a367a992950697ce3b878b5681a29d49e99e09f | 155d2e32d4a0b708604e076d590853ffdedfb8524e2e79f468e97d52f312b6a6 | 4f06557f4bad1547735c419d98ad235be44090c2045814850371887e32d29dca |
 | iPad 6 17.7.12 | 9fe2adcca605cebca352a469e6a29027329caa8a77f3c47064df5f6f6e333534 | 8d825d82113cad19eff3ecadd85665229a137e43f67a76745ccbd420b5932396 | 37e60d6843b4c6e33b948d510f3ad5e68a96bfc3e593d30b387c2d4dc111ec81 |
 | iPad 7 17.7 | 16381681602fb60e9b664a9b03c91050c1e9033eaf066323ac0edac2393ee983 | 2c395d03d21129d79f4ad9648fe30b1dd8fc62b17f180b79976604102a4678ba | 025f8b732e59cf0558bfc0387a658622b7152554dda6e32839e1d317dabbb4de |
 | iPhone SE 2 18.6.2 | 7099d2eb51736aa8a6c5798af8987041dc92879a9af228f7aa9d08428e18f73a | b3bd0eb2b674eff5336a9d0c8c1285488d1dd55cb8b074be1026ab3106001f8d | 98009a22c35600545374709266d400dcdebefd1f20eac508f104b8bb26cc3f01 |
+| kc17 (iPhone 7 17-port) | — | — | affbcdd79d59507c4b1baffed2c0946d7e649db81920b935e4860d668a7bd84b |
+| Donor iPad 7 18.7.12 | — | — | d55b653df0cea1858e565abef805174f77a0b44010b14d874fc853335cb5bf3e |
+
+kc17 / donor の IPSW・IMG4 ハッシュは本表では未記録（decompressed SHA-256 のみ実測）。
 
 Pattern: CS42L81 / CS35L19 are N112-specific. Other devices use
 CS42L75 (iPhone 8/X/SE 2), CS42L71 (iPhone 7), CS42L83 (iPads),
 CS35L26 (iPhone 7/8/X/SE 2), CS46L10 (iPads). Even at Darwin 24, on
 iPhone-8-lineage hardware (SE 2 18.6.2), Apple uses CS42L75/CS35L26 —
-not CS42L81/CS35L19. There is no Darwin 22/23/24 source for any of the 3.
+not CS42L81/CS35L19. There is no Darwin 22/23/24 source for any of the 3 in the kernelcaches checked.
 
 String-count corroboration (occurrences of each bundle-ID string across
 the whole kernelcache binary):
@@ -59,7 +62,7 @@ the whole kernelcache binary):
 
 The 3 N1SPI occurrences and the 1 mangled fragment exist in the donor
 too (see §3.3) — only the 4th N1SPI occurrence and the 4 SPIN102
-occurrences are N112-only, and all 8 of those sit in `__PRELINK_INFO`
+occurrences are N112-only, and all 5 of those sit in `__PRELINK_INFO`
 (plist data), not in code.
 
 Note: the task brief listed "iPhone 7 iOS 16.6.1 (D10/D11, Darwin 22)"
@@ -102,8 +105,7 @@ optional: `rewrite_kext_header` handles `__LINKEDIT` explicitly
 and dropped, "No donor linkedit storage survives in the receiver").
 The fixup report's claim that the kexts "have 4–5 segments and no
 `scratch`, while kctool requires exactly 5 segments, so grafting them
-would need code changes on top of the version risk" is wrong on both
-counts: the count is exactly 5, and empty `__LINKEDIT` is the same
+would need code changes on top of the version risk" is imprecise: the count is exactly 5 (which "4–5" already includes), and empty `__LINKEDIT` is the same
 layout Darwin 24's own kexts use (donor CS42L83Audio: 5 segments,
 `__LINKEDIT` empty, vmsize 0). Only the Darwin 23 kc17 kexts have a
 `scratch` 5th segment (e.g. kc17 CS42L71Audio: `scratch` vmsize
@@ -173,7 +175,7 @@ Darwin 24 — at name level, the port is clean.
 Not every external pointer resolves to a symbol name. Pointers in the
 kexts' `__DATA` / `__DATA_CONST` that point outside the kext itself:
 
-| Kext | External ptrs | Resolved by name | Unmapped |
+| Kext | External ptrs | Resolved pointers by name | Unmapped |
 |---|---|---|---|
 | CS42L81Audio | 2,112 | 1,221 | 891 |
 | CS35L19Amp | 388 | 191 | 197 |
@@ -209,8 +211,7 @@ two-phase vtable alignment resolved 90 values in verification A but
 left 102 unresolved (28 "code, never in dep data", 44 "code, no
 consistent alignment", 18 data `__DATA_CONST`, 12 data `__DATA` zero
 region); bigram+size+prologue function matching measured 24/138
-correct — not usable as-is. The audio kexts would ADD ~1,088 more
-pointers of the same class on top of the existing 102 (A) / 42 (B).
+correct — not usable as-is. The audio kexts would ADD ~1,088 more unmapped pointers (of which 1,034 are `__PLK_TEXT_EXEC` code pointers) on top of the existing 102 (A) / 42 (B).
 
 Counting correction from the fixup work: the old "310 lines, 19 are
 fixup_instructions (ADRP)" was wrong — all 310 were KASLR slot
@@ -226,15 +227,14 @@ failures; ADRP/ADR/branch failures were 0 in A and B.
   (vtable-alignment / function-matching) resolution, and that
   machinery is the same one that left 102 pointers unresolved in
   verification A. Porting this kext adds ~900 pointers of fixup load
-  — roughly the same order as the entire remaining verification A
-  problem — with no new method in hand.
+  — about 8.7× A's remaining 102 unresolved pointers — with no new method in hand.
 - **CS35L19Amp: same verdict, smaller load.** Same clean
   name-level picture (190 symbols, 0 missing), 197 unmapped
   pointers (~186 code pointers). If the fixup machinery is ever
   finished for the 102, this kext rides on the same fix; it is not
   independently blockable.
 
-Neither kext has a Darwin 22/23/24 source, so the Darwin 21 binary is
+Neither kext has a Darwin 22/23/24 source in the checked kernelcaches, so the Darwin 21 binary is
 the only supply. That is a version risk (Darwin 21 → 24, three major
 releases), but the evidence above shows the risk is concentrated in
 pointer fixup, not in missing symbols, missing dependencies, or segment
@@ -269,7 +269,7 @@ appears in AppleMultitouchSPI's `__cstring` in N112 (at vmaddr
 AppleMultitouchSPI `__TEXT` (vmaddr 0xfffffff00531e2d1 and
 0xfffffff00531e2eb; donor AppleMultitouchSPI load
 0xfffffff005319f40, `__TEXT` vmsize 0x4e0c), plus the mangled-name
-fragment `SAppleMultitouchN1SPI` at 0xfffffff00582f45b. String counts
+fragment `SAppleMultitouchN1SPI` at 0xfffffff00582f45b. String counts outside `__PRELINK_INFO`
 are identical in every kernelcache checked (N1SPI=3, mangled=1) —
 including the donor. The N1SPI implementation is already in the
 donor's AppleMultitouchSPI.
@@ -298,7 +298,7 @@ device test exists.
 
 | Kext | Best known source | Port feasibility |
 |---|---|---|
-| AppleCS42L81Audio | **Only Darwin 21** (N112 15.8.8, v550.3). No Darwin 22/23/24 source in any of 8 kernelcaches checked. | Feasible in principle, **not with kctool as-is**. Layout OK, deps OK, all 205 symbols exist in Darwin 24 — but 891 unmapped pointers (~848 code pointers) need the unfinished vtable-alignment / function-matching machinery. Adds ~900 fixup load on top of verification A's remaining 102. |
+| AppleCS42L81Audio | **Only Darwin 21** (N112 15.8.8, v550.3). No Darwin 22/23/24 source in any of 8 kernelcaches checked (6 candidates + kc17 + donor). | Feasible in principle, **not with kctool as-is**. Layout OK, deps OK, all 205 symbols exist in Darwin 24 — but 891 unmapped pointers (~848 code pointers) need the unfinished vtable-alignment / function-matching machinery. Adds ~900 fixup load on top of verification A's remaining 102. |
 | AppleCS35L19Amp | **Only Darwin 21** (N112 15.8.8, v550.3). No Darwin 22/23/24 source. | Same verdict, smaller load: 197 unmapped pointers (~186 code pointers). Rides on the same fixup-machinery completion as the 102. |
 | AppleMultitouchSPIN102 | **No binary source needed.** Plugin of AppleMultitouchSPI; N1SPI class code already in the donor's AppleMultitouchSPI. | **No kext port.** Only the N102 IOKit personality (hardware addresses) is missing — a plist addition to the donor's AppleMultitouchSPI. Highest feasibility of the three; device-unverified. |
 
@@ -317,7 +317,7 @@ device test exists.
   `kctool-fixup-report.md` §4 ("do NOT supply") is superseded by
   this document.
 - kctool's remaining fixups (A 102 / B 42) stay the biggest blocker;
-  the audio kexts roughly double that problem if both are ported.
+  the audio kexts add ~1,088 unmapped pointers, about 7.6× the combined A/B remaining count (102+42=144), if both are ported.
   If the fixup machinery proves fatal, the blaykoo-style old-kernel +
   shim fallback (user-approved as fallback only, 2026-12-28) is the
   alternative — it would also sidestep the audio-kext port, since the

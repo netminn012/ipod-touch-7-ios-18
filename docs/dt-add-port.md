@@ -126,7 +126,7 @@
 スクリプトの自己検証とは別に確認した結果:
 
 - `dt_tool.py roundtrip`: バイト一致 (137,924 bytes)。
-- 移植プロパティ 17 件すべてドナーとバイト一致 (mismatch 0 件)。
+- 移植プロパティ 17 件のうち 16 件がドナーとバイト一致 (mismatch 0 件)。serial-device のみ自機 `/arm-io/uart0` の phandle (`0x37`) へ向け直したため、ドナー値 `0x3c` とは異なる。
 - ave reg は 5 本 (`0x7d00000/0x300000`、`0x7c80000/0x80000`、
   `0x7cc0000/0x1000`、`0xe088000/0x4000`、`0x7c00000/0xc000`)。
 - serial-device `0x37` = 自機 `/arm-io/uart0` の phandle。
