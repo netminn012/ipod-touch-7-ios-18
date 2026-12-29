@@ -335,3 +335,46 @@ device test exists.
   git/package-manager commands were run inside downloaded content.
   The tools used are the project's own pre-existing ones
   (`tools/lzfse-src`, `tools/kc-tool`).
+
+## DeepSeek review (2026-12-29, direct OpenRouter, paid; part B only)
+
+- Reviewer: `deepseek/deepseek-v4.1-flash-1214` via direct OpenRouter call
+  (runner `~/workspace/run-openrouter-review.py`, max_tokens 16000, cost
+  $0.00360). The model could NOT access the repo or files: it reviewed from
+  the document text pasted into the prompt (part B = §2.4–§6 only).
+  Full text: `~/workspace/ipod18-review-deepseek-kexts-b.md`.
+  Part A (§1–§2.3) is still unreviewed by DeepSeek (see below).
+- Verdict: **NEEDS FIXES**.
+- Verified findings (checked against the real doc by Muse after the review):
+  1. 891 / 197 counts are arithmetically consistent: 1,221+891=2,112;
+     191+197=388; target breakdown 848+29+8+6=891 and 186+8+2+1=197;
+     source breakdown 819+43+22+7=891 and 165+24+7+1=197. OK.
+  2. §5 "roughly double" is WRONG (L320): audio kexts add 891+197=1,088
+     unmapped pointers; 1,088/(102+42)=~7.6×, 1,088/102=~10.7×. That is
+     roughly an order of magnitude, not a doubling. Fix the sentence.
+  3. "1,088 of the same class" (L212-213) is ambiguous: 1,088 is ALL
+     unmapped pointers; the `__PLK_TEXT_EXEC` code-pointer subset is
+     848+186=1,034. Say "1,088 unmapped pointers (of which 1,034 are code
+     pointers)" instead of "of the same class".
+  4. SPIN102 string-count contradiction (L61, L273, L279): "counts are
+     identical in every kernelcache checked (N1SPI=3, mangled=1)" cannot
+     coexist with "the only N112-only occurrences are the 4th
+     `AppleMultitouchN1SPI` string". Fix: counts OUTSIDE `__PRELINK_INFO`
+     are identical; N112 has an additional 4th occurrence inside
+     `__PRELINK_INFO` (if that is the true accounting — needs local check).
+  5. "8 kernelcaches" (L301) vs §6 listing 6 per-candidate dirs (L331-332):
+     the doc does not identify the eight in one place. Likely accounting
+     (Muse inference, not doc-verified): 6 candidates + donor + kc17 = 8.
+     Clarify by listing all eight explicitly.
+  6. "Resolved by name" column heading (L176) is ambiguous: 1,221 is a
+     pointer count, while §2.5 says 205 external symbols. Rename to
+     "Resolved pointers by name".
+  7. §2.5 "roughly the same order" wording: 891 vs 102 is ~8.7×; say
+     "about 8.7× A's remaining 102" instead.
+  8. SPIN102 plist-only claim is logically coherent as a hypothesis (a
+     codeless plugin can carry personalities implemented by another kext),
+     but the underlying prelink/string facts are UNVERIFIED here.
+- Unverified (separate): all file/binary counts, segment/dependency/symbol
+  claims, the "no Darwin 22/23/24 source" claim, SPIN102 prelink-dict
+  fields and addresses, N102 personality contents, §6 artefact claims.
+- Fixes to apply: items 2, 3, 4, 5, 6, 7 above.

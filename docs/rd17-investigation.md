@@ -179,3 +179,48 @@ L701–705（`#ifdef REAL_SPLIT` 内、L695 から始まるブロック）：
 ## 訂正履歴
 
 - 2026-12-20：初版。`rd17payload.c` 精読に基づき作成。
+
+## DeepSeek review (2026-12-29, direct OpenRouter, paid)
+
+- Reviewer: `deepseek/deepseek-v4.1-flash-1214` via direct OpenRouter call
+  (runner `~/workspace/run-openrouter-review.py`, max_tokens 16000, cost
+  $0.00202). The model could NOT access the repo or files: it reviewed from
+  the document text pasted into the prompt. Full text:
+  `~/workspace/ipod18-review-deepseek-rd17.md`.
+- Verdict: **NEEDS FIXES** (minor internal contradictions; the `bk_files`
+  gate logic itself is described coherently).
+- Verified findings (checked against the real doc by Muse after the review):
+  1. "7 系統" is inconsistent (L8, L133): the count targets are 6 fixed
+     paths + `activation_records` + `internal` = 8. L133 says "7 系統の
+     うち 1 系統" and then lists 1 + 6 + `internal` = 8 items. Fix to
+     "8 系統（固定 6 経路＋`activation_records`＋`internal`）" or state
+     explicitly that `internal` is excluded from the "7 系統" count.
+  2. Passcode state contradiction (L152 vs L169): "N112 はパスコード無し
+     が前提" vs "対象端末のパスコード状態は未確認". If unknown, do not
+     state "前提". Fix L152 to "パスコード状態は未確認であるため、データ
+     保護クラスによる読取可否の差は断定できない".
+  3. `gigalocker`/`idp` table label is misleading (L118, L78): the row
+     says "gigalocker が上がらない（`idp != 0`）" while its own note says
+     only `idp` gates (`gl != 0` alone does not stop). Rename to
+     "`init_data_protection` 失敗（`idp != 0`）".
+  4. `bk_files` gate description is coherent overall (REAL_SPLIT-only,
+     DT_REG read-success counting, count ≠ write success, `activation_records`
+     absence alone does not zero it, no NVRAM write of the result). No
+     contradiction found; no fix needed.
+  5. No verified conflict with well-known iPad 7 / iPod touch 7 facts in
+     the pasted text.
+- Unverified / clarification (separate):
+  - The RD17/e-apfs combination claim is NOT in this document (it lives
+    in `docs/dt-add-port.md` and the decision record), so it cannot be
+    confirmed from this paste alone.
+  - run 20 attribution (L93): "(stock iPad 7 sepOS 使用). アクティベート
+    済み iPhone 7 での成功例" — clarify source sepOS vs target device
+    explicitly (natural reading: target iPhone 7, source iPad 7 sepOS).
+  - "ドライランビルドでは `backup_activation()` 自体がコンパイルされない"
+    (L150) vs "呼び出しも…コンパイルされない" (L91): whether the function
+    definition itself is inside `#ifdef REAL_SPLIT` is unverified.
+  - Shipped binary being REAL SPLIT v21, N112 Data contents / `bk_files > 0`,
+    `run.tool` line annotations, `gigalocker`/`gl` semantics: all unverified
+    without local checking.
+- Fixes to apply: items 1, 2, 3 above, plus the run-20 and
+  `backup_activation()` clarifications.
