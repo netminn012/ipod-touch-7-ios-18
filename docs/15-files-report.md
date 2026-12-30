@@ -240,6 +240,19 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    決めること：fallback `-1`（＝ UPO 10000、実質 never）のままにするか、
    別経路（実機のバッテリ ChemID 読み取り等）で値を得るか。Battery Health
    表示に影響するがブートの生死には関わらない見込み。
+   **決定（2026-12-30）：fallback `-1`（UPO 10000）のままにし、値を書き込まない。**
+   根拠：(a) 17 ドナーの `J171AP-Info.plist`（`build/17/root17.dmg` から
+   2026-12-30 に抽出して走査）も UPO 0 件・`batteryParams` 0 件・ChemID 0 件
+   で、18 側と同様に流用元が無い。(b) 上流の `run.tool` L1127–1132 が
+   15 の UPO 値が無い場合の処理を既に持つ（「no iOS 15 UPO threshold …
+   battery health keeps the D20 table (fallback 10000)」）。何もしないことが
+   上流の想定する経路である。(c) 実機での ChemID 読み取りは UPO 値を生まない
+   見込み：ChemID→UPO 閾値の対応表は Nicole（iPhone 8）のテーブル内にあり
+   iPhone 8 の chemistry しか知らないため（`run.tool` L1116）、N112 の
+   ChemID が得られても対応する閾値は得られない可能性が高い。よって
+   `N112AP-Info.plist` は抽出時のまま（`batteryParams` キー無し）とし、
+   Battery Health 表示は fallback 動作とする。ブートへの影響は無い見込み
+   （§3.5 の thermalmonitord パッチで N112AP は CommonProduct へ行く）。
 2. **Wi-Fi PlatformConfig の配置先。** 15 側の
    `baccus-2-PlatformConfig.plist` は `usr/share/firmware/wifi/` 直下に
    あるが、18 dext の PlatformConfig は
@@ -248,6 +261,30 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    dext の `PlatformConfig/iOS/` へ入れるか（入れるなら同名か
    `baccus-2-PlatformConfig.plist` のままか）を決めること。
    `wlan.factory=1` はブート引数に既定で入る前提（`run.tool` と同じ）。
+   **決定（2026-12-30）：15 の `baccus-2-PlatformConfig.plist` を同名のまま
+   dext の `PlatformConfig/iOS/` へ入れる（`PlatformConfig/iOS/baccus-2-PlatformConfig.plist`）。**
+   根拠：17 dext バイナリ
+   （`build/17/rootfs17-extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN`）
+   の `driverKitProcessPlatformConfig`（0x1000e5e0c）を逆アセンブルした結果、
+   パスは `"PlatformConfig/iOS/"` ＋ ボード文字列で構築され、ボード文字列は
+   `setPropertyHelper(this, "PlatformConfigFileName", <board>-PlatformConfig.plist)`
+   としてハードウェア由来のボード名から作られる（同バイナリ 0x1000e0e0c–0x1000e0e44）。
+   バイナリ内に `ruddera` / `baccus` のハードコードは無く（`-PlatformConfig.plist`
+   という接尾辞文字列のみ）、15 の kext も同一の仕組み（`processPlatformConfig`・
+   `PlatformConfigFileName`・`-PlatformConfig.plist`・`/usr/share/firmware/wifi/`）
+   を持つ。N112 のハードウェアでのボード名は `baccus-2` であることが
+   15 のファームウェア（`C-43452__s-A3/P-baccus-2_M-COR2_V-u__m-1.5.txt` 等の
+   per-board NVRAM ファイル）から確定する。よって 17 dext は N112 上で
+   `PlatformConfig/iOS/baccus-2-PlatformConfig.plist` を探す。
+   ファイルが無いと同関数は `Failed to load PlatformConfig.plist` を出して
+   false を返す（0x1000e6148–0x1000e618c）ため、この配置は Wi-Fi 動作に必須。
+   SHA 検証（`fileValidationPlatformConfigSHA_array`）は `canSkipVerification()`
+   が真のとき迂回され、同関数はブート引数 `wlan.factory` を読む
+   （`IOParseBootArgNumber("wlan.factory")`、同バイナリ 0x1000e588c）。
+   `wlan.factory=1` は既定のブート引数のためハッシュ配列への追加は不要。
+   なお本決定はオーバーレイ構築時の配置指示であり、参照用の 17 rootfs
+   （`build/17/root17.dmg`）や dext 自体への書き込みは行っていない。
+   実機での Wi-Fi bring-up は未検証。
 3. **パノラマの ACT 値。** `ACTFramework` の firebreak-Configuration.plist
    は 18 の J171 の物を使う方針だが、N112 の 8MP に合わせる値は未決定。
    iPhone 7 は ACTFrameWidth 4032 / Height 3024 / PanoramaMaxWidth 16382
