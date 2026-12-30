@@ -84,6 +84,60 @@ bash scripts/stage_xystem.sh
 **注意：ステージング内の Cryptex 器は apticket がダミーのため、そのまま実機に置いてはならない。**
 実機工程で onboard blob ダンプ由来の実物 IM4M に差し替えてから使うこと。
 
+## 3.5 フェーズ A-17 — 17 用 VM 側ステージング（実施済み、2026-12-30）
+
+18 用 §3 と同じ構成で、17 トラック (iPadOS 17.7 / 21H16 ドナー) の部品を
+`build/staging/xystem17/` に集めた。18 のスクリプト・ステージングは変更していない。
+
+スクリプト: `scripts/stage_xystem_17.sh`（再実行可。入力ファイルは変更しない）。
+
+```sh
+bash scripts/stage_xystem_17.sh
+```
+
+18 との違い：
+- DT は v3-17 (`build/devicetree/DeviceTree.n112-ios17-draft-v3.bin`、137,648 B、
+  SHA-256 `7a591703f656462f5828cfbf69b30583195a9b91d4f5bc223cea3746198767b5`)。
+  dt_add17 + e-apfs 適用済み。`docs/17-port-prep.md` §4 参照。
+- kernelcache は kc17 の decompressed ファイル
+  (`build/scratch/kc17.im4p.decompressed`、47,792,128 B、
+  SHA-256 `affbcdd79d59507c4b1baffed2c0946d7e649db81920b935e4860d668a7bd84b`) を
+  `rootfs/kc17.im4p.decompressed` としてコピー。kernelcachd (IM4M 包み) は
+  実機フェーズで作る (MANIFEST の missing 欄に記録)。
+- Cryptex 器の入力は 17 IPSW (21H16) 由来。17.7 では Cryptex dmg は `.aea` ではなく
+  平文の zip メンバ (BuildManifest.plist の Cryptex1,SystemOS = `044-18090-018.dmg`
+  (3,303,014,400 B)、Cryptex1,AppOS = `044-18038-018.dmg` (10,485,760 B)) のため、
+  `ipsw fw aea` による復号は不要。抽出先は `build/17/cryptex/` (18 と分離)。
+  sidecar 4 点も同 IPSW の `Firmware/` から展開
+  (System trustcache 1,871 B / root_hash 229 B、App trustcache 767 B / root_hash 229 B。
+  FourCC は System `trcs` / `cssy`、App `trca` / `casy` で 18 と同一)。
+- sep-firmware.j171.RELEASE.im4p は 17 では抽出済みのためステージに含めた
+  (18 では missing だった)。1,360,382 B、
+  SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`。
+- dyld は 17 rootfs から抽出したもの (`build/17/rootfs17-extracted/dyld/dyld`、
+  937,056 B、Mach-O arm64、`"cryptex1/current"` 文字列あり)。18 の dyld は使わない。
+- 17 rootfs dmg (`build/17/root17.dmg`、5,999,951,872 B、
+  SHA-256 `68a60552dfcf889aed23c6d89177f9f2f8a2530004d25d25c85ecf5b33fbfc47`) は
+  コピーせず台帳参照のみ。
+- apticket は 18 と同じくダミー (`--allow-dummy`、警告は `BUILD_INFO.json` に記録)。
+  実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
+
+生成物（2026-12-30 実行済み、検証ログ `logs/stage_xystem17-verify.log`）：
+- `build/staging/xystem17/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
+- `build/staging/xystem17/tools/` — KPF / openra1n / iBootPatch2 / payloads
+- `build/staging/xystem17/rootfs/` — DT v3-17 / kc17 decompressed / sep-firmware /
+  復号済み LLB / N112 jetsam plist / 17 dyld
+- `build/staging/xystem17/MANIFEST.json` — 台帳（staged 30 件、referenced 1 件、
+  missing 6 件：sep_racer、apticket 実物、LLB.img4、devicetred.img4、kernelcachd、EVA.img4）
+- `build/staging/xystem17/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
+
+検証結果：staged 30/30 件を size+SHA-256 で再照合し一致。DT・kc17・sep-firmware・
+rootfs のハッシュは `docs/17-port-prep.md` 記載値と一致
+（kc17 の SHA-256 は同書に未記載のため MANIFEST の notes 欄に記録）。
+Cryptex 器のレイアウトは `docs/cryptex-design.md` §4.1 通り
+(Preboot 直下 `cryptex1/currend/`、部品 7 点 + `BUILD_INFO.json`)。
+os.dmg / app.dmg ともにオフセット +32 に `NXSB` (APFS コンテナ) を確認。
+
 ## 4. フェーズ B — 実機工程（SSHRD 上。コマンド列のみ。実行は別途許可が必要）
 
 前提ゲート：G-2（15.8.8 署名の実施直前再確認）、G-4（バックアップ完了）、
