@@ -24,7 +24,7 @@ every one.** The 3 kexts exist only in N112 15.8.8.
 | iPad 6, iPad7,5 (J72) | 17.7.12 (21H472) | 23.6.0 | 10063.142.1 | 226 | all 3 ABSENT. Has CS42L83Audio v740.41, CS46L10Audio v740.41, AppleMultitouchSPI |
 | iPad 7, iPad7,11 (J171) | 17.7 (21H16) | 23.6.0 | 10063.142.1 | 227 | all 3 ABSENT. Has CS42L83Audio v740.41, CS46L10Audio v740.41, AppleMultitouchSPI |
 | iPhone SE 2, iPhone12,8 (D79) | 18.6.2 (22G100) | 24.6.0 | 11417.140.69 | 250 | all 3 ABSENT. Has CS42L75Audio, CS35L26Amp (same as iPhone 8/X) |
-| kc17 (iPhone 7 17-port) | 17.x | 23.6.0 | 10063.142.1 | 244 | all 3 ABSENT (known). Has CS42L71Audio, CS35L26Amp, AppleMultitouchSPI |
+| kc17 (iPhone 7 17-port) | 17.x | 23.6.0 | 10063.142.1 | 243 | all 3 ABSENT (known). Has CS42L71Audio, CS35L26Amp, AppleMultitouchSPI |
 | Donor iPad 7, iPad7,11 (J171) | 18.7.12 | 24.6.0 | 11417.140.69 | 228 | all 3 ABSENT (known). Has CS42L83Audio v840.26, CS46L10Audio v840.26, AppleMultitouchSPI |
 
 Baseline (only source): N112 15.8.8 (19H422), Darwin 21.6.0,
