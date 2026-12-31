@@ -141,10 +141,50 @@ qualifying stage-1 failure — inspect source anchor construction; the
 diagnostic does not establish zero across every run or support lowering
 the threshold).
 
-## Attempt 3+ — polling (intended until ~06:20 JST)
+## Attempt 3 — 2027-01-01 ~04:07 JST (kctool commit d8e160c) — FINAL
 
-The poll loop was relaunched after attempt 2 with base commit a70e1bf
-(recorded start 18:18:40Z, deadline epoch 1798752028 = 2027-01-01
-06:20:28 JST). No further entries appear in `graft-poll-status.txt` —
-no check results and no terminal entry — so whether the loop is still
-running is not recorded here. Results, if any, are appended below.
+The coordinator committed `d8e160c` ("corroboration abstain + fix gated
+table, N112 labels, provenance", 52 lines in kctool.c) while the
+relaunched poll loop was running. At the parent's 04:05 JST status check
+the loop was found alive (PIDs 2849/2850) and was stopped per instruction
+(not restarted; an orphaned `sleep 1200` child was killed by PID before
+this retry). Try-3 was then run immediately against d8e160c.
+
+Results (`graft-audio-try3.log`): **progress, still blocked.**
+- Phase 2: 104 deferred, **32 resolved** (was 29), **72 still unresolved**
+  (was 75); **46 unique values** (was 49).
+- The 3 newly resolved values are exactly the non-IOHIDFamily stage-5
+  `conflict` values from the attempt-2 classification:
+  `fffffff005f31e3c` (AppleARMIISAudio), `fffffff005f69c94` and
+  `fffffff005f69cfc` (AppleCSEmbeddedAudio). No newly unresolved values —
+  improvement is monotonic.
+- Remaining 46, derived from the attempt-2 classification minus the 3
+  resolved values (VTFAIL was not re-run on try-3, so this breakdown is
+  arithmetic, not re-measured): **37 `unordered`, 4 `conflict` (all
+  IOHIDFamily), 4 `norun`, 1 `fewanchors`**.
+- Output `kc17-audio-try3.decompressed` in `build/scratch/kctool-graft/`,
+  SHA-256 `64b9049838f9ec95ad6426fbfd9fa3ceb50d1c68695b85a202e819d4828143eb`;
+  245 kexts verified (`ipsw kernel kexts`, 245 `^0x` lines), both audio
+  kexts v550.3 at `0xfffffff007e40000` / `0xfffffff007e4f640`.
+- Clean mode: **rc=1, no output** (`graft-audio-try3-clean.log`) — still
+  BLOCKED. The diagnostic output in `build/17/kc17-audio.im4p.decompressed`
+  (SHA-256 `a9b7e139…`, from attempts 1–2) was NOT overwritten with the
+  try-3 output; try-3's output stays in the graft scratch dir.
+
+## Final status (2027-01-01 ~04:10 JST)
+
+**BLOCKED — 46 unique values / 72 slots.** Three attempts, monotonic
+improvement (49 → 46 unique), but the graft is not clean and every output
+so far is diagnostic-only (unresolved slots substituted with 0), not
+bootable.
+
+What would unblock it: the stage-3 `unordered` wall in AppleEmbeddedAudio
+(37/46) remains the main item — the d8e160c change resolved 3 of 7
+`conflict` values and nothing in `unordered`, so the gate/anchor-order
+problem identified in attempt 2 is still the blocker, along with the 4
+remaining IOHIDFamily `conflict` values, 4 `norun` values, and 1
+`fewanchors` value.
+
+No further polling: per the parent's 04:05 JST instruction the poll loop
+was stopped and not restarted. Any future retry is a fresh manual run
+against whatever kctool commit is newest at the time.
