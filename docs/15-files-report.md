@@ -93,8 +93,8 @@ N112 に読み替えたもの。ファイル数は抽出後の実ファイル数
 
 - EventTimingProfiles、ACTFramework の firebreak-Configuration.plist、
   MessageProtection.plist、VirtualAudio.plist、fairplayd H2、SE 2 ファイルは
-  18 側由来のため本レポートの抽出対象外。パノラマ用の ACT 値は未決定
-  （§4 項番 3）。
+  18 側由来のため本レポートの抽出対象外。パノラマ用の ACT 値は決定済み
+  （§4 項番 3：ドナーの値をそのまま使う）。
 
 ## 3. thermalmonitord — N112AP ハッシュ再計算とパッチ再構築
 
@@ -285,11 +285,21 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    なお本決定はオーバーレイ構築時の配置指示であり、参照用の 17 rootfs
    （`build/17/root17.dmg`）や dext 自体への書き込みは行っていない。
    実機での Wi-Fi bring-up は未検証。
-3. **パノラマの ACT 値。** `ACTFramework` の firebreak-Configuration.plist
-   は 18 の J171 の物を使う方針だが、N112 の 8MP に合わせる値は未決定。
-   iPhone 7 は ACTFrameWidth 4032 / Height 3024 / PanoramaMaxWidth 16382
-   （12MP）。N112 は 8MP（3264×2448）のため、幅・高さは 3264 / 2448 が
-   自然だが、PanoramaMaxWidth の 8MP 相当値は未調査。
+3. **パノラマの ACT 値。決定。** N112 15.8.8 の `ACTFramework.framework/N112/firebreak-Configuration.plist`
+   と、ドナー J171 の 17.7 および 18.7.12 の同ファイルを抽出して比較した結果、3 件はバイト同一
+   （SHA-256 `315071d439f5e62981b0c0c759015cf4ea9d14efaaa5dbdbd761fc050d884151`、552 B、12 キー）。
+   値は ACTFrameWidth 3264.0 / ACTFrameHeight 2448 / ACTPanoramaMaxWidth 13632。
+   J171 も 8MP（3264×2448）のため、ドナーの plist はそのまま N112 に使える。値の書き換えは不要。
+   iPhone 7 の 4032 / 3024 / 16382（12MP）は N112 には適用しないこと。
+   反映方法：オーバーレイ構築時（iPhone 7 の run.tool L948–956 と同工程）にドナーの
+   `J171/firebreak-Configuration.plist` を `$stage/System/Library/PrivateFrameworks/ACTFramework.framework/N112/`
+   へコピーする。PlistBuddy による値の上書きは行わない（iPhone 7 は 12MP 用に 3 値を上書きしていたが、
+   N112 ではドナーの値が既に正しい）。17 ドナーでも 18 ドナーでも同一ファイルのため、どちらから取ってもよい。
+   抽出元：15 は `build/15-files/root15.dmg`、17 は `build/17/root17.dmg`、18 は
+   `build/rootfs/rootfs_dec/094-32804-046.dmg`（いずれも `tools/apfs-extract/apfs-extract` で抽出）。
+   抽出コピーは `build/scratch/act/{15,17,18}/firebreak-Configuration.plist/` に置いてある。
+   なお 15-files の 108 件にはこの plist は含まれていない（§2 の抽出対象外だったため）。
+   実機でのパノラマ撮影動作は未検証。
 4. **カメラの `hasFlash: True`。** `AVCaptureSession.plist` の背面は
    `hasFlash: True` / `hasTorch: True` と読める。iPod touch 7 の背面に
    LED フラッシュは無いとされる。camfix / setup17 適用時にこのフラグが
