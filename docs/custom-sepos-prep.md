@@ -7,7 +7,7 @@
 
 ## 0. 結論
 
-- レシピ自体は N112（T8010）にも流用可能な形だが、**VM 内で今すぐ実行できる状態ではない**。不足物は `img4` バイナリ、Linux 版 `lzvn`、17.7 sep-firmware 2 本の取得、スクリプトの `stat` 1 箇所の修正の 4 点。なお IPSW を丸ごと落とす必要はなく、HTTP Range による部分取得で im4p だけ取れる（§2・§5 参照）。
+- レシピ自体は N112（T8010）にも流用可能な形だが、**VM 内で今すぐ実行できる状態ではない**。不足物は Linux 版 `lzvn`、17.7 sep-firmware のうち j121 1 本の取得、スクリプトの `stat` 2 箇所の修正。`img4` は Linux バイナリが `tools/legacy-kit/bin/linux/x86_64/img4` に存在するが（PATH 外）、カスタムワークフローとの適合性は未検証（§3・§6 B2 参照）。なお IPSW を丸ごと落とす必要はなく、HTTP Range による部分取得で im4p だけ取れる（§2・§5 参照）。
 - N112 には Touch ID が無くホームボタンも SEP 非依存のため、**まず stock の j171 sepOS を試すのが筋**で、カスタム sepOS は stock が SEP 初期化で失敗した場合の第2候補。iPhone 7 ポートが j121（T8011）ベースのカスタム sepOS を使う理由はホームボタン／Touch ID の SEP 機能のためで、N112 にはその動機が無い。
 - さらに、iPhone 7 ポートのカスタム sepOS は **17.7 ベース**だが、ipad6 手順は **18.x の j171 sepOS を stock で使う**。N112 の第1候補は 18.7.12 の stock j171 sepOS であり、17.7 カスタムはそれが駄目だった場合の代替案という位置づけになる。
 
@@ -59,7 +59,7 @@
 
 | ツール | 用途 | VM 内の状態 |
 |---|---|---|
-| `img4` | im4p の復号（`-i -k`）、ペイロード差し替え（`-R`） | **無し**。スクリプトは `deps/SSHRD_Script/Darwin` の macOS バイナリを想定。`tools/ipad6-ipados18/projects/img4lib` はサブモジュール未初期化で空。`tools/ipad6-ipados18/projects/SSHRD_Script` も空。代替として `tools/ipsw-tool/ipsw`（v3.1.754、Linux バイナリあり）に `img4 im4p extract --iv/--key`（復号・KBAG 抽出可）があるが、**`im4p` サブコマンドは `create`／`extract`／`info` のみで、既存 IM4P の KBAG・マニフェストを保ったまま暗号化済みペイロードを差し替える（`img4 -R` 相当）機能は無い**（`create` にも暗号化・KBAG 指定フラグが無い。ヘルプで確認済み）。したがって `ipsw` による代替はできず、**img4lib のソース取得・ビルドが必須**（§6 ブロッカー B2） |
+| `img4` | im4p の復号（`-i -k`）、ペイロード差し替え（`-R`） | **Linux バイナリあり（PATH 外）**。`tools/legacy-kit/bin/linux/x86_64/img4` が存在し、VM 内で実行できる（`-h` で `-k <ivkey> ... to decrypt` と `-R <file> replace payload` を謳う）。`command -v img4` では見つからない。ただし実際の復号・ペイロード差し替えがカスタムワークフロー（`build_custom_sep.sh` L64・L89・L92）で機能するかは未検証。スクリプトは `deps/SSHRD_Script/Darwin` の macOS バイナリを想定。`tools/ipad6-ipados18/projects/img4lib` はサブモジュール未初期化で空。`tools/ipad6-ipados18/projects/SSHRD_Script` も空。代替として `tools/ipsw-tool/ipsw`（v3.1.754、Linux バイナリあり）に `img4 im4p extract --iv/--key`（復号・KBAG 抽出可）があるが、**`im4p` サブコマンドは `create`／`extract`／`info` のみで、既存 IM4P の KBAG・マニフェストを保ったまま暗号化済みペイロードを差し替える（`img4 -R` 相当）機能は無い**（`create` にも暗号化・KBAG 指定フラグが無い。ヘルプで確認済み）。したがって `ipsw` による代替はできず、legacy-kit 版 `img4` が機能しない場合は img4lib のソース取得・ビルドが代替手段になる（§6 ブロッカー B2） |
 | `lzvn` | LZVN ストリームの展開・圧縮（`-d`／`-e`） | **Linux では使えない**。`refs/iphone-7-7p-ios-18/artifacts/tools/lzvn` は Mach-O universal バイナリ（macOS 専用）。ただしソース `refs/iphone-7-7p-ios-18/tools/lzvn.c` とビルドスクリプト `tools/build_lzvn.sh` はある。`build_lzvn.sh` は macOS 専用（`clang -arch`＋`lipo`）のため Linux 用に書き換えが必要。Apple の lzfse 1.0 ソースの取得（ネットワーク）と `clang`（`/usr/local/bin/clang` あり）または `gcc` でのビルドで対応可とみられる（§6 ブロッカー B3） |
 | `openssl` | AES-256-CBC による再暗号化 | **あり**（`/usr/bin/openssl`） |
 | `xxd`、`dd`、`stat`、`zsh` | バイト読み書き、サイズ取得、スクリプト実行 | `xxd`・`dd` はあり。**`zsh` も VM にある**（`/usr/bin/zsh`、5.9）。スクリプトの zsh 専用記法（`${0:A:h}`、`${(P)v}`）はそのまま動くため、bash／POSIX sh への全面移植は不要。Linux で互換性が無いのは BSD 式の `stat -f %z`（2 箇所）のみで、GNU の `stat -c %s` への置き換えで足りる（§6 ブロッカー B4） |
@@ -95,14 +95,14 @@
 
 ### フェーズ A：素材の入手（ブロッカー B1 解消後）
 
-1. `run.tool` L124／L133 の Apple CDN URL から、**IPSW 全体ではなく HTTP Range による部分取得で** `sep-firmware.j121.RELEASE.im4p`／`sep-firmware.j171.RELEASE.im4p` の 2 本だけを取る（`run.tool` の `zip_get` と同じ方法。ただし `pzb` は macOS バイナリのため Linux での部分取得手段は別途要確認。代替として IPSW 全体を落として `unzip` で取り出す方法もある）。
+1. `run.tool` L133 の Apple CDN URL（iPad Pro HFR 17.7 IPSW）から、**IPSW 全体ではなく HTTP Range による部分取得で** `sep-firmware.j121.RELEASE.im4p` だけを取る。j171 17.7（L124）と j171 18.7.12 は取得済み（§6 B1・§7）。Linux での部分取得は `scripts/ipsw_partial.py` の `extract()`＋`build/scratch/extract_sep18.py` の方法で実証済み（18.7.12 j171 で実施）。ただし同方法はアーカイブ固有のキャッシュ済み中央ディレクトリ索引（`build/rootfs/dl/all_entries.json`）に依存し、j121 用の索引は未取得（`scripts/ipsw_partial.py` の `parse_cd()` で再生成できる。未検証）。代替として IPSW 全体を落として `unzip` で取り出す方法もある。
 2. 取り出した im4p を保管する。ローカル名は `run.tool` に倣い `sep-firmware.j121.im4p`／`sep-firmware.j171ap.im4p` とする（後者は IPSW 内名 `sep-firmware.j171.RELEASE.im4p` のリネーム）。
 3. `ipsw img4 im4p extract --kbag` で両 im4p の KBAG の**有無・種別**を確認する。ここで出る KBAG は暗号化されたものであり、復号済みの鍵（SRC_IVKEY／DST_IV＋DST_KEY）と「対応する」かの確認にはならない。鍵との一致確認はフェーズ C-7／C-8 の復号結果で行う。
 
 ### フェーズ B：ツールの準備（ブロッカー B2〜B4 解消）
 
 4. `lzvn` の Linux ビルド：`refs/iphone-7-7p-ios-18/tools/lzvn.c`＋lzfse 1.0 ソースを `clang`／`gcc` でビルドする。`build_lzvn.sh` は macOS 専用のため Linux 用ビルド手順を別途作る。ビルド後にラウンドトリップ試験（展開→再圧縮→一致）を行う。
-5. `img4` の確保：img4lib のソース取得・ビルドが必須（`ipsw img4` には `-R` 相当が無いため代替不可。§3 参照）。
+5. `img4` の確保：まず `tools/legacy-kit/bin/linux/x86_64/img4`（Linux バイナリ、PATH 外）の復号（`-i -o -k`）とペイロード差し替え（`-i -R -o`）がカスタムワークフローで機能するか検証する（ヘルプ上は両機能を謳うが、実動作は未検証）。機能しない場合は img4lib のソース取得・ビルドを行う（`ipsw img4` には `-R` 相当が無いため代替不可。§3 参照）。
 6. スクリプトの Linux 対応：`stat -f %z`（2 箇所）を `stat -c %s` に置き換える。zsh 自体は VM にあるため全面移植は不要。**スクリプトのコピー・実行は本タスクの禁止事項だったため未実施。修正は別タスクで行うこと。**
 
 ### フェーズ C：鍵とオフセットの検証（フェーズ A・B の後、実機不要）
@@ -122,8 +122,8 @@
 
 | # | ブロッカー | 内容 | 解消方法 |
 |---|---|---|---|
-| B1 | 17.7 sep-firmware のうち j121 1 本が VM 内に無い（2027-01-01 更新） | ~~`data/sep/` は空。`sep-firmware.j121`／`sep-firmware.j171` の im4p が無いため、鍵・オフセットの検証すら開始できない~~ → j171 17.7 は `build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p` に存在（17-port-prep §9-5、1,360,382 B）。j171 **18.7.12** も 2027-01-01 に抽出済み（`build/18/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`、1,432,670 B、§7）。残る不足は **j121 17.7 のみ**。カスタム sepOS（j121 ベース）の検証にだけ必要で、stock j171 sepOS の試行には不要 | `run.tool` L124／L133 の Apple CDN URL から HTTP Range による部分取得で im4p だけを取る（IPSW 全体を落とす必要はない。`pzb` は macOS バイナリのため Linux での手段は別途要確認。代替として IPSW 全体を落として `unzip` で取り出す方法もある）。18.7.12 j171 の抽出は `build/scratch/extract_sep18.py` が先例になる |
-| B2 | `img4` ツールが無い | 復号・再ラップに必須。`ipsw img4` には `-R` 相当の差し替え機能が無く代替不可（ヘルプで確認済み）。img4lib のサブモジュールは未初期化で空 | img4lib のソース取得・ビルド |
+| B1 | 17.7 sep-firmware のうち j121 1 本が VM 内に無い（2027-01-01 更新） | ~~`data/sep/` は空。`sep-firmware.j121`／`sep-firmware.j171` の im4p が無いため、鍵・オフセットの検証すら開始できない~~ → j171 17.7 は `build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p` に存在（17-port-prep §9-5、1,360,382 B）。j171 **18.7.12** も 2027-01-01 に抽出済み（`build/18/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`、1,432,670 B、§7）。残る不足は **j121 17.7 のみ**。カスタム sepOS（j121 ベース）の検証にだけ必要で、stock j171 sepOS の試行には不要 | `run.tool` L133 の Apple CDN URL（iPad Pro HFR 17.7 IPSW）から HTTP Range による部分取得で j121 im4p だけを取る（IPSW 全体を落とす必要はない）。Linux での部分取得は `scripts/ipsw_partial.py` の `extract()`＋`build/scratch/extract_sep18.py` の方法で実証済み（18.7.12 j171 で実施）。ただし同方法はアーカイブ固有のキャッシュ済み中央ディレクトリ索引に依存し、j121 用の索引は未取得（`parse_cd()` で再生成可、未検証）。代替として IPSW 全体を落として `unzip` で取り出す方法もある |
+| B2 | `img4` のカスタムワークフロー適合性が未検証 | Linux バイナリ `tools/legacy-kit/bin/linux/x86_64/img4` は存在し VM 内で実行できる（`-h` で復号 `-k`・差し替え `-R` を謳う）が、実際の復号・再ラップが `build_custom_sep.sh`（L64・L89・L92）で機能するかは未検証。`ipsw img4` には `-R` 相当の差し替え機能が無く代替不可（ヘルプで確認済み）。img4lib のサブモジュールは未初期化で空 | まず legacy-kit 版 `img4` の実動作を検証する。機能しない場合は img4lib のソース取得・ビルド |
 | B3 | Linux 版 `lzvn` が無い | 同梱バイナリは Mach-O（macOS 専用）。ソースはあるが macOS 専用ビルドスクリプト | lzfse 1.0 ソースを取得し、`lzvn.c` を Linux 用にビルドする |
 | B4 | スクリプトが Linux でそのまま動かない箇所がある | BSD 式の `stat -f %z`（2 箇所）が GNU stat では動かない。zsh 自体は VM にあるため全面移植は不要 | `stat -f %z` を `stat -c %s` に置き換える（本タスクではコピー・実行が禁止だったため未実施） |
 | B5 | オフセットの「検証済み」が裏付けられない | 検証根拠とされる PORT_LOG が `refs/` 内に存在しない（`iphone7-ios18-adaptation.md` 訂正履歴参照） | フェーズ C-9 で実バイトを再確認する。不一致ならオフセットを取り直す |
@@ -134,7 +134,7 @@
 
 ## 7. 18.7.12 sep-firmware の抽出（2027-01-01）
 
-17.7 版の先例（`docs/17-port-prep.md` §9-5）と同方法で、iPad 7 18.7.12 IPSW から
+17.7 版と同じ対象メンバ・出力配置で（`docs/17-port-prep.md` §9-5。17.7 版の抽出時の転送手段は同書では特定されていないため「同方法」とは書かない）、iPad 7 18.7.12 IPSW から
 stock j171 sepOS を抽出した。VM-only、実機作業なし。
 
 - **出力**: `build/18/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`
@@ -145,7 +145,7 @@ stock j171 sepOS を抽出した。VM-only、実機作業なし。
 - **取得方法**: IPSW 全量（7,891,278,721 B）は落とさず、`scripts/ipsw_partial.py` の
   `extract()` による HTTP Range 部分取得。中央ディレクトリは既存の
   `build/rootfs/dl/all_entries.json`（2026-11-30 取得）を使用。
-  取得したのは圧縮データ 1,433,110 B のみ。対象エントリ
+  取得したのは圧縮データ 1,433,110 B に加え、Local File Header 30 B を 2 回読む（CRC 照合用に `extract_sep18.py` が 1 回、`ipsw_partial.py` の `extract()` が 1 回）。リプレイ時の応答ボディ合計は 1,433,170 B。当時の実際の転送量はログからは不明。対象エントリ
   `Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（method 8 deflate、usize 1,432,670、
   lhofs 7,864,503,829）。
   IPSW URL: `https://updates.cdn-apple.com/2026WinterFCS/97c69315-c496-45a3-9112-dca545d5188f/iPad_10.2_18.7.12_22H390_Restore.ipsw`
@@ -170,9 +170,8 @@ stock j171 sepOS を抽出した。VM-only、実機作業なし。
   | Version フィールド末尾 | `...0400d08000` | `...0400cf8000` | 末尾のみ異なる |
   | Keybags | PRODUCTION + DEVELOPMENT（2 件） | 同じ（2 件） | 同じ |
 
-  ファイルサイズの差はペイロードの差と完全に一致し、ラッパー構造は同一。
-  ペイロード自体は暗号化済みのため、内容の差分（sepOS バージョン差）は
-  復号なしには確認できない。復号には DST 鍵と `img4` が要る（フェーズ C-7、ブロッカー B2）。
+  ファイルサイズの差はペイロードの差と完全に一致する。ラッパーの構成（タグ・種別・Keybag 2 件・overhead 254 B）は両者で一致するが、Version フィールドが異なるためバイト同一ではない。
+  ペイロード自体は暗号化済みのため、内容の差分（sepOS バージョン差）は復号なしには確認できない。復号には 18.7.12 用の鍵素材と `img4` が要るが、フェーズ C-7 の DST 鍵は 17.7（21H16）用のものであり、18.7.12（22H390）にそのまま適用できるものではない。18.7.12 用の鍵素材の有無・適合性は未検証（ブロッカー B2・B6 参照）。なお stock 試行自体にホスト側での復号・再ラップ工程は無い。
 - **位置づけ**: §0・§4 の第1候補である stock j171 sepOS（18.7.12）の実物が
   VM 内に揃った。ただし SEP ブート可否は依然として実機のみ（B8）。
   なお §6 B1 の「17.7 sep-firmware 2 本が無い」は、この抽出により
@@ -182,7 +181,7 @@ stock j171 sepOS を抽出した。VM-only、実機作業なし。
 ## 8. 出典
 
 - `refs/iphone-7-7p-ios-18/tools/build_custom_sep.sh`（全行読解。実行・コピーなし）
-- `refs/iphone-7-7p-ios-18/run.tool` L66（`SEP=stock`）、L124・L133（17.7 IPSW の Apple CDN URL）、L342–350（`zip_get`＝HTTP Range 部分取得）、L455（j171 sep-firmware の取得・リネーム）、L456–459（j121 sep-firmware の取得・カスタム sepOS ビルド呼び出し）
+- `refs/iphone-7-7p-ios-18/run.tool` L66（`SEP=stock`）、L124・L133（17.7 IPSW の Apple CDN URL）、L342–350（`zip_get`＝HTTP Range 部分取得）、L455（j171 sep-firmware の取得・リネーム）、L456–461（j121 sep-firmware の取得 L459・カスタム sepOS ビルド呼び出し L461）
 - `refs/iphone-7-7p-ios-18/tools/build_lzvn.sh`、`refs/iphone-7-7p-ios-18/tools/lzvn.c`
 - `docs/sep-flag-investigation.md` §8（payload-only シーケンス、sep_racer v1.0.4、sep.lol 到達不可の追記）
 - `docs/sep-cpu-report.md` §3（Touch ID 非搭載機への sepOS 載せ替え。先例なし、DT に mesa ノード無し）
@@ -208,4 +207,17 @@ stock j171 sepOS を抽出した。VM-only、実機作業なし。
   - SEP ペイロードのボード間ハッシュ比較（`sep-cpu-report.md` §3・未解決 #1）をフェーズ C（9b）に追加。
   - スクリプト実装上の注意点（`dd` の末尾残存、サイズ照合検査なし、`openssl` の `-nopad` なし、`movw` の一意性、出力先表記のずれ）を §1 に追加。
   - フェーズ D-11 に先行コマンド（`fuse lock`、`/send sep_racer`、`modload`、`/send sep-firmware.im4p`）と sep_racer v1.0.4 固定を追加。
+- 2027-01-01（Codex overnight レビューによる訂正。指摘はすべて実ファイル・実コマンドで確認済み。レビュー全文 `~/workspace/ipod18-review-codex-overnight-sep18.md`）：
+  - `img4` ツールが無い／img4lib ビルド必須の記述を訂正。`tools/legacy-kit/bin/linux/x86_64/img4`（Linux バイナリ）が存在し VM 内で実行でき、`-h` で復号（`-k`）とペイロード差し替え（`-R`）を謳う。`command -v img4` では見つからない（PATH 外）。ただしカスタムワークフロー（`build_custom_sep.sh` L64・L89・L92）での実動作は未検証のため、B2 は「適合性未検証」に変更し、img4lib ビルドは代替手段として残す。§0・§3・§5 手順 5・§6 B2 を同趣旨で修正。
+  - §0 の不足物を更新：j171 17.7 と j171 18.7.12 は取得済みで、残る sep-firmware は j121 17.7 の 1 本のみ。`stat` の箇所数は「1 箇所」→「2 箇所」に訂正（§3・§5・§6 と一致。`build_custom_sep.sh` 内の `stat -f %z` は 2 箇所）。
+  - §5 手順 1 と §6 B1 の解消方法を更新：Linux での部分取得は `scripts/ipsw_partial.py`＋`extract_sep18.py` の方法で実証済み（「手段は別途要確認」は解消）。同方法はアーカイブ固有のキャッシュ済み索引（`build/rootfs/dl/all_entries.json`）に依存し、j121 用の索引は未取得（`parse_cd()` で再生成可、未検証）。
+  - §7 の取得量を訂正：「圧縮データ 1,433,110 B のみ」→圧縮データに加え Local File Header 30 B を 2 回読む（リプレイ時の応答ボディ合計 1,433,170 B）。当時の実際の転送量は不明。
+  - §7 の「同方法」を訂正：17.7 版の抽出時の転送手段は `docs/17-port-prep.md` §9-5 では特定されていないため、「同じ対象メンバ・出力配置」に弱めた。
+  - §7 の復号の記述を訂正：フェーズ C-7 の DST 鍵は 17.7 用であり、18.7.12 にそのまま適用できるものではない。18.7.12 用の鍵素材の有無・適合性は未検証。stock 試行自体にホスト側での復号・再ラップ工程は無い。
+  - §7 のラッパーの記述を訂正：「ラッパー構造は同一」→構成（タグ・種別・Keybag 2 件・overhead 254 B）は一致するが Version フィールドが異なるためバイト同一ではない。
+  - §8 出典の `run.tool` 行番号を訂正：L456–459→L456–461（j121 取得は L459、ビルド呼び出しは L461）。
+  - `scripts/ipsw_partial.py` の `range_get()` に HTTP 206／Content-Range の検証を追加（Range を無視するサーバが全量を返すのを防ぐ。実サーバでの Range 取得で動作確認済み）。
+  - 検証済み（実ファイルで再確認）：18.7.12／17.7 両ファイルのサイズ・SHA-256・CRC-32（17.7 `7eedf4a6`、18.7.12 `add3d43b`）・DER 先頭バイト・`ipsw img4 im4p info` の Tag／Type／Encrypted／Data／Keybag／Version 末尾、差分 +72,288 B と overhead 254 B の算術、Version 文字列は 112 文字中 2 文字（`d0` vs `cf`）のみ異なる、IPSW URL と `run.tool` L119・L124・L133・L455 の一致。
+  - 未検証として記録：j121 の VM 内不在（リポジトリ内のファイル名検索では見つからないが、リネーム済みファイル・アーカイブ内容・他ディレクトリは除外できない）、当時の実際の転送量・索引取得時刻・17.7 抽出時の転送手段、18.7.12 の平文・鍵適合性・カスタムツール適合性・N112 初期化・永続データ移行（復号も実機試験も未実施）、legacy-kit 版 `img4` の実動作。
+  - レビュー側の注記：レビュー文中の「R:135,455」は不正確で、正しくは L455 の取得（L135 は `spoof=j171ap` の定義のみ）。文書側の誤りではないため修正なし。
 - （以下、追加の訂正があれば追記する）

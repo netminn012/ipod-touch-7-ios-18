@@ -10,6 +10,12 @@ def range_get(url, start, end):
     # 指定バイト範囲だけを取得する (end は inclusive)
     req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}", "User-Agent": "ipsw-partial/1.0"})
     with urllib.request.urlopen(req) as r:
+        # Range を無視するサーバが全量を返すのを防ぐ: 206 と Content-Range を検証する
+        if r.status != 206:
+            raise RuntimeError(f"range_get: expected HTTP 206, got {r.status} for bytes={start}-{end}")
+        cr = r.headers.get("Content-Range", "")
+        if not cr.startswith(f"bytes {start}-{end}/"):
+            raise RuntimeError(f"range_get: unexpected Content-Range {cr!r} for bytes={start}-{end}")
         return r.read()
 
 def head_size(url):
