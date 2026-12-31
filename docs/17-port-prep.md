@@ -38,7 +38,7 @@
   - `wlan.factory`: **2 件**（18 dext と同数。18 側 2 件／17 側 2 件の実測は同ログ）。
   - `BCM4345`（素の文字列）: 0 件。chip manager クラス名は `AppleBCMWLANChipManagerPCIe43452`（8 件がクラス名そのもの、残りはメソッド名等の接頭辞）。
 - `Firmware/` 配下は `C-4355__s-C1`（ruddera、iPad 7 の BCM4355）のみ。18 dext と同じ。**BCM4345 ファームウェアは 17 dext には無く、15-files（baccus-2、C-43452__s-A3）からの供給が必要。**18 と同じ。
-- `PlatformConfig/iOS/` には `ruddera-PlatformConfig.plist` と `rudderb-PlatformConfig.plist` がある。baccus-2 用 PlatformConfig の配置は 18 トラックからの持ち越し課題のまま（未決）。
+- `PlatformConfig/iOS/` には `ruddera-PlatformConfig.plist` と `rudderb-PlatformConfig.plist` がある。baccus-2 用 PlatformConfig の配置は**決定済み（2026-12-30）**：15 の `baccus-2-PlatformConfig.plist` を同名のまま dext の `PlatformConfig/iOS/` へ入れる（`docs/15-files-report.md` §4 項番 2。17 dext バイナリの逆アセンブルで裏付け済み）。
 - **結論: 17 の WiFi dext は 18 と同じ状態。** BCM4345 の認識はコードレベルで肯定、ファームウェア供給と `wlan.factory=1` が引き続き前提。WiFi 経由 SSH の可否はデバイスのみで確認可能。
 
 ### 2.2 17 ドナー vs 18 ドナー差分
@@ -166,7 +166,7 @@
   2. 18 用リスト（1,010 エントリ）との差分を取り、採用/除外の分類を 17 用に再適用する。分類基準（997/13 の考え方）は流用できるが、17 世代で追加・削除・変更されたリソースは個別確認が必要。
   3. バージョン依存の注意点を 17 用に再確認する。特に `docs/se2-overlay-list.md` §3 の ControlCenterUI `DefaultModuleSettings~iphone.plist`（17 世代のファイルは `size` の幅・高さ dict 形式で、18 の `gridSize` 文字列と異なり SpringBoard が abort する問題）は 17 用リストで再評価が必要。
   4. 壁紙の論理サイズ問題（SE 2 は 375w-667h@2x、N112 は 320w-568h@2x）は 17 でも同じ（`docs/se2-overlay-list.md` §1 カテゴリ 1、§4(d)）。
-- 工数目安: 18 用リストの作成（2026-12-20、1 セッション）と同程度。**リスト本体の作り直しは本タスクでは行わない。次タスク。**
+- 工数目安: 18 用リストの作成（2026-12-20、1 セッション）と同程度。**リスト本体の作り直しは完了（2026-12-30〜31、commit 926b084）。** `docs/se2-overlay-list-17.md`（`data/se2_files_17.txt`、906 エントリ、採用 887 件／除外 19 件）。上記の手順 1〜3 は実施済みの記録として残す。
 - 注: 18 用リストのソースは SE 2 18.7.8 OTA で、ドナー（18.7.12）とはパッチバージョンが異なる。17 用も SE 2 17.7 とドナー 17.7 が一致するため、バージョン差の問題は 18 用より小さい。
 
 ## 6. SEP（17 トラック）
@@ -177,7 +177,7 @@
 
 ## 7. 流用できる 18 トラックの成果物
 
-- 15-files（`docs/15-files-report.md`、108 ファイル/10 グループ）: ターゲット OS バージョンに依存しないため流用。thermalmonitord の UPO 問題（N112 15.8.8 の plist に UPO 値なし）は 17 トラックでも未決のまま。
+- 15-files（`docs/15-files-report.md`、108 ファイル/10 グループ）: 機種固有データ（ファームウェア、plist、オーディオチューニング等）はターゲット OS バージョンに依存しないため流用。**ただし thermalmonitord のパッチ済みバイナリは OS 依存の成果物であり、流用の対象外。** §3 の解析・パッチ・シミュレータはすべて 18.7.12 用で、17.7 用は別途解析が必要（`docs/15-files-report.md` §3.7。17.7 stock の解析済み。N112AP → DEFAULT。18 パッチはそのまま使えない。パッチ候補は `b.ne` 0x100013880 の J171 case への向け直し 1 ワード。未実行・未検証）。thermalmonitord の UPO 問題（N112 15.8.8 の plist に UPO 値なし）は**決定済み（2026-12-30、2026-12-31 に根拠を訂正）**：N112 自身の plist には値を書き込まない。ただし fallback 10000 はコピーした D20 テーブルの -1 エントリ由来であり、D20 テーブルを `N112AP-Info.plist` としてコピーするか、キー欠落時の挙動は未検証かの二択は未決（同書 §4 項番 1）。
 - RD17 調査（`docs/rd17-investigation.md`）: 17 でも e-apfs + 分割が必要（`refs/iphone-7-7p-ios-18/run.tool` L57「17 and 18 run Enhanced APFS」）。そのまま流用。
 - dt_add17（`scripts/dt_add17_n112.py`）と e-apfs 決定（分割 + e-apfs ON が唯一のサポート組み合わせ）: §4 の通り v3-17 に適用済み。
 - kctool 修正（STR x 対応ほか、commit 7038696）: kc17 ルートでは stage-1 のブートには不要だが、kctool 製 kernelcache を作る場合は引き続き最大のブロッカー（残り A 105 / B 30）。
@@ -191,10 +191,10 @@
 
 1. ~~§1 の IPSW SHA-256 照合~~ — **完了**（一致、2026-12-29 06:12 UTC＝15:12 JST）。
 2. ~~§2.1 の 17 rootfs WiFi dext 確認~~ — **完了**（18 と同じ状態、BCM4345 認識はコードレベルで肯定）。
-3. SE 2 オーバーレイ 17 用リストの作り直し（§5、次タスク）。
-4. Xystem の 17 用再ステージ（DT v3-17 + kc17）（§4.1）。
+3. ~~SE 2 オーバーレイ 17 用リストの作り直し（§5、次タスク）。~~ — **完了**（2026-12-30〜31、commit 926b084。`docs/se2-overlay-list-17.md`、`data/se2_files_17.txt` 906 行、採用 887／除外 19）。
+4. ~~Xystem の 17 用再ステージ（DT v3-17 + kc17）（§4.1）。~~ — **完了**（2026-12-30〜31、commit 5b469bb。`docs/xystem-build-runbook.md` §3.5、検証ログ `logs/stage_xystem17-verify.log`）。
 5. ~~sep-firmware の抽出~~ — **完了**。`build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（1,360,382 B、SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`、先頭は DER の SEQUENCE `0x30`）。stock j171 17.7 sepOS として使用する前提。なお SEP コアの起動可否は §6 の通りデバイスのみで確認可能（未検証）。
-6. thermal UPO の決定、Wi-Fi PlatformConfig の配置決定（18 トラックからの持ち越し）。
+6. ~~thermal UPO の決定、Wi-Fi PlatformConfig の配置決定（18 トラックからの持ち越し）。~~ — **完了**（2026-12-30。UPO：`docs/15-files-report.md` §4 項番 1。Wi-Fi PlatformConfig：同書 §4 項番 2。UPO の fallback 10000 の根拠は 2026-12-31 に訂正され、D20 テーブルをコピーするかキー欠落時の挙動は未検証かの二択が未決として残る。同項番 1 参照）。
 7. デバイスフェーズ（VM 準備完了後）: palen1x での再脱獄（脱獄は切れている見込み）、G-2（署名再確認、直前に実施）、G-4（バックアップ）、G-5（オンボード blob ダンプ、実機 IM4M の取得）、G-6（20GB 以上の空き）、sep_racer（ユーザーの PC 経由）、bk_files 事前カウント、RD17 分割の実行。wipe / restore / erase は禁止。
 
 ## 10. 変更履歴（本タスク）
@@ -257,3 +257,24 @@
   - 15.8.8 ベースの方針には iPhone 7 iOS 16／iOS 18 の先行例がある
     （`refs/iphone-7-7p-ios-16`、`refs/iphone-7-7p-ios-18`）。N112 での
     成立は未検証。
+- 修正記録（2026-12-31、本タスク）：指摘 1 について §7 を修正した
+  （15-files を機種固有データと OS 依存成果物に再分類。thermalmonitord
+  バイナリは流用対象外。17.7 stock の解析は `docs/15-files-report.md`
+  §3.7 にあり、N112AP → DEFAULT、18 パッチはそのまま使えない。17 用の
+  entitlements は 28 件）。指摘 2 について §5 の「次タスク」記述と §9
+  項番 3・4・6 を完了表記に修正した（SE 2 リスト commit 926b084、再
+  ステージ commit 5b469bb、UPO／Wi-Fi 配置決定 2026-12-30）。§2.1 の
+  PlatformConfig「未決」記述も決定済みに修正した（同書 §4 項番 2）。
+  17 側の SSH 到達計画は `docs/xystem-build-runbook.md` §3.7 に明文化した
+  （§11 参照）。
+
+## 11. 17 トラック stage-1 SSH 到達計画
+
+- 全文は `docs/xystem-build-runbook.md` §3.7 にある（本タスクで追加）。
+  要点：上流の Wi-Fi SSH（binpack dropbear ポート 2222・鍵認証・
+  `zz_sshd.sh`・`portssh_key`）を用いる。N112 の 17 ステージングには
+  SSH 部品がまだ無い（2026-12-31 確認）。鍵生成・`sshd.sh`・
+  `authorized_keys`・`/bin/sh` シンボリックリンクのステージング追加は
+  未実施。成功判定は SSH root ログイン、`uname -a` Darwin 23.6.0、
+  `sysctl hw.model` → N112AP、`/portdiag/ssh/dropbear.log`・`started`
+  の確認。すべて実機未検証。

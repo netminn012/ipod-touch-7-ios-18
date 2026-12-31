@@ -19,7 +19,12 @@
   `N112AP-Info.plist` には `UPOMitigationsThresholdWRa` /
   `batteryParams` / ChemID が一切存在しない（§4 の未解決事項 1）。
   iPhone 7 手法の「15 の UPO 値を Nicole テーブルの fallback に入れる」
-  工程には N112 の読み取り元が無い。
+  工程には N112 の読み取り元が無い。**決定（2026-12-30、2026-12-31 に
+  根拠を訂正）：N112 自身の plist には値を書き込まない。** ただし
+  fallback 10000 はコピーした D20 テーブルの -1 エントリ由来であり、
+  N112 の plist（`batteryParams` キー無し）がそのまま fallback 動作に
+  なる根拠は無い。D20 テーブルを `N112AP-Info.plist` としてコピーする
+  か、キー欠落時の挙動は未検証（§4 項番 1）。
 
 ## 1. ソースと抽出経路
 
@@ -96,7 +101,13 @@ N112 に読み替えたもの。ファイル数は抽出後の実ファイル数
   18 側由来のため本レポートの抽出対象外。パノラマ用の ACT 値は決定済み
   （§4 項番 3：ドナーの値をそのまま使う）。
 
-## 3. thermalmonitord — N112AP ハッシュ再計算とパッチ再構築
+## 3. thermalmonitord — N112AP ハッシュ再計算とパッチ再構築（18.7.12 専用）
+
+**本 §3 は 18.7.12 用である。** 解析対象・パッチ済みバイナリ・
+シミュレータ（`scripts/thermalmonitord_switch_sim.py`、既定ファイルは
+`thermalmonitord.18-n112-patched`）はすべて 18.7.12 の
+thermalmonitord に対するもの。17.7 用の解析は §3.7 を参照。17 用の
+パッチ済みバイナリは存在しない。
 
 ### 3.1 ハッシュ関数の特定（実コードからの再導出）
 
@@ -252,6 +263,79 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
   あたり代替ツールとして「ldid 等」を挙げている。ldid が正規の手段である
   ことに変わりはない。問題は VM 内での実行可否のみ。
 
+## 3.7 17.7 用 thermalmonitord の解析（2026-12-31、18 パッチの適用範囲外）
+
+§3 は 18.7.12 専用であるため、17.7 の thermalmonitord を別途解析した。
+17 用のパッチ済みバイナリは作っていない（解析のみ）。
+
+- 抽出元：`build/17/root17.dmg`（17.7 rootfs）内の
+  `/usr/libexec/thermalmonitord` を `tools/apfs-extract/apfs-extract` で
+  抽出。保存先：`build/17/thermalmonitord.17-stock`、704,944 B、SHA-256
+  `8e94d7e0c48e8a9a1b9b0e3dbd3a8ed2b08b827b05134fed258c515cf9c96cec`。
+  Mach-O としては正常にパースできる（`ipsw macho info` で 47 コマンドを
+  確認。`LC_BUILD_VERSION` は Platform iOS, MinOS 17.7）。
+  18 stock（722,144 B、SHA-256 `e845a99d…`）とは別バイナリ。
+- スイッチツリー：`createNewProduct:` とみられる関数は 0x100013330
+  （入口の `ldr w8, [x0, #0x10]` は 0x100013344）。DEFAULT（製品無し）
+  は 0x100013f70（復帰）。シミュレータは 18 用
+  `scripts/thermalmonitord_switch_sim.py` を 17 に適応させた
+  `scripts/thermalmonitord_switch_sim17.py`（START 0x100013348、
+  DEFAULT 0x100013f70、`cmp w8, #imm, lsl #12` に対応）。
+  検証ログ：`build/17/logs/thermalmonitord17-sim.log`。
+
+  | モデル | ハッシュ | 到達先（17.7 stock） |
+  |---|---|---|
+  | D101AP / D111AP | 0xca4090 / 0xca4fe0 | DEFAULT（分岐命令は 0x1000138bc） |
+  | D10AP / D11AP / D20AP / D21AP | 0x35a84 / 0x35ac5 / 0x36bc8 / 0x36c09 | DEFAULT（分岐命令は 0x1000135ec） |
+  | J171AP | 0xdc41a0 | 自分の case ブロック 0x100013b74（`adr x8, #0x100084738`） |
+  | J172AP | 0xe0bff0 | 自分の case ブロック 0x100013e10（`adr x8, #0x100084750`） |
+  | J120AP | 0xd77850 | 自分の case ブロック 0x100013e4c（`adr x8, #0x100084728`） |
+  | **N112AP** | **0xec58b0** | **DEFAULT。分岐命令は 0x100013880（`b.ne 0x100013f70`）。直前の比較は 0xe93c70（0x100013874–0x10001387c）。** |
+
+- case ブロックのクラス解決（ObjC メタデータから実測。classref →
+  クラスオブジェクト → クラス名／superclass）：
+  - J171 の case（0x100013b74）のクラスは
+    `tm1999e121298b648399d013196e64b976`（md5("J171") と一致）、
+    superclass は `CommonProduct`。
+  - J172 の case（0x100013e10）のクラスは
+    `tm94e2445bba4a565b83e88425e97b1ef1`（md5("J172") と一致）、
+    superclass は J171 のクラス `tm1999e1...`。
+  - J120 の case（0x100013e4c）のクラスは
+    `tm2c2215485370d730a0de95e9234264e9`（md5("J120") と一致）、
+    superclass は `CommonProduct`。
+  - N112 リーフのフォールスルー先（ハッシュ 0xe93c70 のボードの case、
+    0x100013884）のクラスは
+    `tm99cbb6a8c39b59c1e8203b1c2ab4ecf8`、superclass は
+    `tm57b622634d75d34f6315daf54954a970`。md5 が既知ボード
+    （J171/J172/J120/N112/D10x/D11x/D20/D21）のいずれとも一致しない
+    別ボードの物。N112 のハッシュ（0xec58b0）は 0xe93c70 と異なるため
+    このフォールスルーには入らず、パッチ対象は `b.ne`（0x100013880）
+    のみでよい（18 と同じ構造）。
+- **18 のパッチはそのまま使えない。** 17 の case ブロックは
+  `adr x8, #classref; nop; b 0x100013f5c`（3 命令）であり、18 の
+  `adrp x8, 0x100080000; add x8, x8, #0x90`（CASE リターゲット 2 ワード）
+  とは形状が異なる。17 でのパッチ候補は、N112 リーフの `b.ne`
+  （0x100013880、現在は DEFAULT 0x100013f70 へ）を J171 の case ブロック
+  （0x100013b74、そのクラスの superclass は既に CommonProduct）へ
+  向け直す 1 ワードの分岐先変更である。**未実行・未検証。パッチ済み
+  17 バイナリは作っていない。** 分岐先の書き換えには imm19 の再計算が
+  必要であり、実機での到達確認もまだ無い。
+- entitlements：17 stock のコード署名 superblob（slot 7、DER）には
+  **28 件**の entitlements がある（18 stock は 29 件。17 に無いのは
+  `com.apple.avfoundation.allow-system-wide-context` の 1 件）。
+  `com.apple.private.smcsensor.user-access` を含む。よって 17 用の再署名
+  時も stock からの entitlements 抽出・付与が必要（§4 項番 5 と同じ。
+  ただし 18 stock の 29 件ではなく 17 stock の 28 件を使うこと）。
+- 17 の `J171AP-Info.plist`（`build/17/root17.dmg` から抽出）：
+  `contextualClampParams` は空（`{}`）で、`batteryParams` キー無し・UPO
+  文字列 0 件。18 の J171 plist と同じ状態であり、18 側からの流用も
+  できない（§4 項番 1 と同じ結論）。
+- 未検証：17 バイナリ内のハッシュループの位置は特定できていない
+  （`hw.model` 文字列は VA 0x10006fe6e に存在するが、そこへの adrp 参照
+  が見つからなかった）。18 由来のハッシュ値が 17 でも同じであることは、
+  シミュレーションで J171/J172/J120 が自分の case ブロックに到達した
+  ことからの傍証にとどまる。ハッシュループの直接確認は未検証。
+
 ## 4. 未解決事項（open items）
 
 1. **thermal の UPO 値が無い（最重要）。** N112 の 15.8.8
@@ -264,19 +348,34 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    決めること：fallback `-1`（＝ UPO 10000、実質 never）のままにするか、
    別経路（実機のバッテリ ChemID 読み取り等）で値を得るか。Battery Health
    表示に影響するがブートの生死には関わらない見込み。
-   **決定（2026-12-30）：fallback `-1`（UPO 10000）のままにし、値を書き込まない。**
-   根拠：(a) 17 ドナーの `J171AP-Info.plist`（`build/17/root17.dmg` から
-   2026-12-30 に抽出して走査）も UPO 0 件・`batteryParams` 0 件・ChemID 0 件
-   で、18 側と同様に流用元が無い。(b) 上流の `run.tool` L1127–1132 が
-   15 の UPO 値が無い場合の処理を既に持つ（「no iOS 15 UPO threshold …
-   battery health keeps the D20 table (fallback 10000)」）。何もしないことが
-   上流の想定する経路である。(c) 実機での ChemID 読み取りは UPO 値を生まない
+   **決定（2026-12-30）：N112 自身の plist には値を書き込まない。**
+   **訂正（2026-12-31）：「fallback 10000」の根拠の記述を修正する。**
+   fallback 10000 は、D20/D21 の plist（Nicole テーブル）をコピーした
+   上で 15 の UPO 値が無い場合に残る、そのコピー先ファイル内の -1
+   エントリに由来する（`refs/iphone-7-7p-ios-18/run.tool` L1113–1133：
+   L1126–1132 は 15 の UPO 値があれば `batteryParams:-1` を上書きし、
+   無ければ D20 テーブルのまま（fallback 10000）にする）。N112 自身の
+   plist には `batteryParams` キーが無く（本項冒頭）、ステージングに
+   ThermalMonitor plist はまだ無いため、「`N112AP-Info.plist` は抽出時の
+   まま（`batteryParams` キー無し）とし、Battery Health 表示は fallback
+   動作とする」には根拠が無い。**正しい整理：** (a) 17 ドナーの
+   `J171AP-Info.plist`（`build/17/root17.dmg` から 2026-12-30 に抽出して
+   走査）も UPO 0 件・`batteryParams` 0 件・ChemID 0 件で、18 側と同様に
+   流用元が無い（この点は変わらない）。(b) 上流の `run.tool` L1127–1132
+   の「no iOS 15 UPO threshold … battery health keeps the D20 table
+   (fallback 10000)」は、D20 テーブルを `${model}-Info.plist` として
+   コピーした上での話であり、N112 の plist を抽出時のまま置く場合には
+   当てはまらない。(c) 実機での ChemID 読み取りは UPO 値を生まない
    見込み：ChemID→UPO 閾値の対応表は Nicole（iPhone 8）のテーブル内にあり
    iPhone 8 の chemistry しか知らないため（`run.tool` L1116）、N112 の
-   ChemID が得られても対応する閾値は得られない可能性が高い。よって
-   `N112AP-Info.plist` は抽出時のまま（`batteryParams` キー無し）とし、
-   Battery Health 表示は fallback 動作とする。ブートへの影響は無い見込み
-   （§3.5 の thermalmonitord パッチで N112AP は CommonProduct へ行く）。
+   ChemID が得られても対応する閾値は得られない可能性が高い。
+   **よって、現時点の方針は次の二択のいずれかであり、未決である：**
+   (i) 上流の方法どおり D20 テーブルを `N112AP-Info.plist` としてコピー
+   する（その場合 fallback 10000 が D20 テーブルの -1 エントリとして
+   入る）。(ii) N112 の plist を抽出時のまま（`batteryParams` キー無し）
+   とし、キー欠落時の thermalmonitord の挙動は未検証とする。
+   ブートへの影響は無い見込み（§3.5 の thermalmonitord パッチで N112AP
+   は CommonProduct へ行く）。
 2. **Wi-Fi PlatformConfig の配置先。** 15 側の
    `baccus-2-PlatformConfig.plist` は `usr/share/firmware/wifi/` 直下に
    あるが、18 dext の PlatformConfig は
@@ -325,7 +424,8 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    なお 15-files の 108 件にはこの plist は含まれていない（§2 の抽出対象外だったため）。
    実機でのパノラマ撮影動作は未検証。
 4. **カメラの `hasFlash: True`。決定：背面の `hasFlash` / `hasTorch` は削除しない。15 plist の True のまま残す（2026-12-31 訂正）。** 【訂正】2026-12-31 の並列タスク（コミット dee567b）では「iPod touch 7 に LED フラッシュは無い」として staged plist からの削除を決定したが、誤りだった。ハードウェア真実：iPod touch 7 の背面カメラには LED フラッシュがある。根拠：(1) 実機所有者（ユーザー）の確認（2026-12-31「Touch7にはフラッシュライトあるぞ」）。(2) EveryMac（https://everymac.com/systems/apple/ipod/specs/ipod-touch-7th-gen-a2178-2019-specs.html）「an 8 megapixel rear "iSight" camera with LED flash」（2026-12-31 にページを直接確認）。(3) PhoneArena（https://www.phonearena.com/phones/Apple-iPod-Touch-2019_id11186）Camera 欄「Flash | LED」。(4) Notebookcheck のレビュー「its LED flash helps it in low-light shots」。(5) N112 自身の stock ファイル：15.8.8 `AVCaptureSession.plist`（`build/15-files/files/System/Library/PrivateFrameworks/CMCapture.framework/N112/AVCaptureSession.plist`）の device 0「Back Camera」（position 1）は `hasFlash: True` / `hasTorch: True` / `hasAutoFocus: True`（2026-12-31 に実ファイルで再確認）、かつ N112 DT の `/device-tree/product/camera` ノードは `flash = 1`（`data/dt_n112.json` L2992、および `scripts/dt_tool.py` でバイナリをパースして v3・v3-17・v4 の全てで確認。ISP ノード `isp,t8010` には `function-torch_enable` もある）。誤りの原因：Apple 公式仕様ページ（https://support.apple.com/en-us/111961）のカメラ欄にフラッシュの記載が無いことを「無い」と読んだが、記載無しはハードウェア不在の証拠にならない（同ページのカメラ欄は 8MP・オートフォーカス・ƒ/2.4・5枚構成レンズ・Hybrid IR フィルター・裏面照射・手ぶれ補正・HDR・露出制御・パノラマ・バースト・タップフォーカス・ジオタグ・タイマーのみで、フラッシュの記載が無いだけ）。ドナー J171 自身の 17.7／18.7.12 plist に背面の両キーが無いのは、iPad に背面フラッシュが無いため。N112 の staged plist がドナーのネイティブ形状（キー無し）に合わせるべきではない。対処：camfix に N112 専用の PlistBuddy delete 行は追加しない。`refs/iphone-7-7p-ios-18/run.tool` L921–936 は自機の 15 plist をそのままコピーし `plist17.py` で 17 形式に変換するだけで、`refs/iphone-7-7p-ios-18/tools/camfix/plist17.py` は `hasFlash` / `hasTorch` に触らないため、変換結果（Back Camera は `hasFlash: True` / `hasTorch: True` のまま）がそのまま正しい。DT の `flash = 1` も変更しない。前面は N112 plist にキーが無く、ハードウェアにもフロントフラッシュが無いため変更しない。SE 2 オーバーレイには CMCapture 関連ファイルが無いため競合しない（`data/se2_files_17.txt` / `data/se2_files.txt` に 0 件）。kernelcache 側の確認は決め手にならず：N112 15.8.8・iPhone 8・17 ドナーの 3 kernelcache いずれにも `*Flash*` bundle ID は無く、フラッシュ搭載の iPhone 8 にも無いため、kext の不在は何も証明しない（フラッシュ／トーチは ISP・PMU 経由で駆動され、専用 kext は無い）。17／18 での実際のカメラアプリ挙動（フラッシュボタンの有無）は実機のみで確認可能であり、VM では未検証。なお `docs/iphone7-ios18-adaptation.md` L113 の「camfix: N112 用の行追加が必要。8MP・フラッシュ無し・Portrait 無し・望遠無しに合わせる」のうち「フラッシュ無し」はこの訂正により誤りとなった。同文書は本タスクの対象外のため未修正のまま残すが、実機作業時に参照する際は注意すること。
-5. **thermalmonitord の再署名。** §3.5–3.6 のとおり。VM 内では署名手段が
+5. **thermalmonitord の再署名（18.7.12 用。§3・§3.7 と同じく 18 専用。
+   17 用は §3.7 を参照）。** §3.5–3.6 のとおり。VM 内では署名手段が
    無いため、オーバーレイ組み込み前にユーザーの PC 側（Ubuntu USB 環境）
    で ad hoc 再署名すること。`thermalmonitord.18-n112-patched` は未署名の
    まま置いてある。手順：
@@ -337,21 +437,51 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
       （v2.1.5-procursus7）。Ubuntu の apt には ldid は無い。
       macOS では上流と同じ `codesign -f -s - <binary>` でもよい
       （`docs/iphone7-ios18-adaptation.md` L21、L172）。
-   3. 元ファイルは変更しないこと。コピーを作って署名する：
+   3. **entitlements は stock から抽出して付与すること（2026-12-31 訂正）。
+      素の `ldid -S` は entitlements 無しで署名するため、stock の
+      entitlements が失われる。** stock
+      `thermalmonitord.18-stock` のコード署名 superblob（slot 7、DER）に
+      は **29 件**の entitlements がある（Muse が superblob から抽出して
+      数えた。`com.apple.private.smcsensor.user-access` を含む。18 stock
+      と 17 stock（28 件）は件数が異なるため、18 用には 18 stock の
+      29 件を使うこと。§3.7 参照）。上流も同じ方法である：
+      `refs/iphone-7-7p-ios-18/run.tool` L1232 は stock から
+      `codesign -d --entitlements :- "rootmnt/$bin" > bin_ents.plist`
+      で entitlements を抽出し、L1236 は
+      `codesign -f -s - -i $id --entitlements bin_ents.plist
+      --generate-entitlement-der "$stage/$bin"` で再署名時に付与している。
+      ldid での等価手順：
+      `ldid -e build/15-files/thermalmonitord/thermalmonitord.18-stock > /tmp/thermalmonitord.ents`
+      （`ldid -e` は署名 blob 内の entitlements を出力する。`tools/ldid/ldid.cpp`
+      L3941–3946）→ コピーを作って署名する：
       `cp build/15-files/thermalmonitord/thermalmonitord.18-n112-patched /tmp/thermalmonitord.18-n112-patched-signed`
-      → `ldid -S /tmp/thermalmonitord.18-n112-patched-signed`
-      （ad hoc。entitlements ファイルは付けない。thermalmonitord に
-      entitlements は不要 — iPhone 7 の thermalfix
-      （`refs/iphone-7-7p-ios-18/tools/thermalfix/`）はパッチのみで
-      entitlements を付けていない）。stock は
+      → `ldid -S/tmp/thermalmonitord.ents /tmp/thermalmonitord.18-n112-patched-signed`。
+      macOS では上流どおり `codesign -d --entitlements :-` で抽出し
+      `codesign -f -s - -i com.apple.thermalmonitord --entitlements bin_ents.plist
+      --generate-entitlement-der` で付与する。
+      元ファイルは変更しないこと。なお本項番の旧記述「entitlements は不要
+      — iPhone 7 の thermalfix はパッチのみで entitlements を付けていない」
+      は誤りだった（上流は L1232–L1236 で抽出・付与している）。stock は
       `thermalmonitord.18-stock` として保持済み（上流の `.orig` 慣行と
       同じ。`docs/iphone7-ios18-adaptation.md` L44）。
    4. 完成品は `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`
       として VM に戻す。
-   5. 検証（署名後に行うこと）：
-      - `ldid -e` / `otool -l` / `ipsw macho info` で LC_CODE_SIGNATURE
-        の存在を確認する。
-      - 5 ワードが intact であること：`scripts/thermalmonitord_switch_sim.py
+   5. 検証（署名後に行うこと。以下は独立した 3 つの合格条件であり、
+      いずれか 1 つだけでは再署名成功を判定できない）：
+      - (a) **署名の整合性**：`LC_CODE_SIGNATURE` の存在だけでは判定
+        できない（パッチで無効化された stock 署名にも存在する。§3.5）。
+        `ldid -e` は entitlements の抽出であり署名検証ではない
+        （`tools/ldid/ldid.cpp` L3941–3946）。macOS では
+        `codesign --verify --verbose <signed-binary>` で検証する。
+        Ubuntu／ldid での署名検証の確立した方法は無いため（未検証）、
+        Ubuntu で署名した場合は macOS での `codesign --verify` か、
+        確立した検証ツールのいずれかで別途検証すること。検証なしに
+        (b)(c) だけで「署名成功」とはしないこと。
+      - (b) **entitlements の一致**：署名後のバイナリから
+        `ldid -e` で entitlements を抽出し、stock の 29 件とキー集合・
+        値が一致することを確認する（`com.apple.private.smcsensor.user-access`
+        を含む全 29 件）。
+      - (c) **5 ワードのバイト一致**：`scripts/thermalmonitord_switch_sim.py
         <signed-binary>`（引数にバイナリのパスを取る）で N112AP が CASE に
         到達することを再確認する。`scripts/thermalmonitord_hash.py` で
         ハッシュ再現も行う。
@@ -546,3 +676,19 @@ UDIF 展開ツールは `tools/dmg-extract/`（`tools/dmg-extract/main.go`、
   検証条件を分割する（署名の整合性／entitlements の一致／5 ワードの
   バイト一致を独立項目に）。(4) §3・項番 5 に「18.7.12 専用」と明記し、
   17 用の thermalmonitord 評価を別途行う。
+- 修正記録（2026-12-31、本タスク）：上記 (1)–(4) をすべて適用。
+  (1) 項番 5 手順 3 を書き換え（stock 29 件を superblob から数えて確認。
+  `run.tool` L1232／L1236 を引用）。(2) 項番 1 の決定文を書き換え
+  （fallback 10000 はコピーした D20 テーブルの -1 エントリ由来。D20
+  テーブルをコピーするかキー欠落時の挙動は未検証かの二択を未決として
+  明記）。(3) 項番 5 手順 5 を (a) 署名の整合性／(b) entitlements の一致／
+  (c) 5 ワードのバイト一致の 3 独立条件に分割（`ldid -e` は抽出であり
+  検証ではないこと、Ubuntu／ldid での署名検証の確立した方法は無いことを
+  明記）。(4) §3 見出し・項番 5 見出しに「18.7.12 専用」を明記し、
+  §3.7 として 17.7 thermalmonitord の解析を追加（`build/17/thermalmonitord.17-stock`、
+  704,944 B、SHA-256 `8e94d7e0…`。N112AP → DEFAULT（分岐命令
+  0x100013880）。case ブロックは `adr` 形式で 18 パッチはそのまま使えず、
+  パッチ候補は `b.ne` 0x100013880 の J171 case（0x100013b74、superclass
+  CommonProduct）への向け直し 1 ワード。未実行・未検証。entitlements
+  28 件。シミュレータ `scripts/thermalmonitord_switch_sim17.py`、検証ログ
+  `build/17/logs/thermalmonitord17-sim.log`）。

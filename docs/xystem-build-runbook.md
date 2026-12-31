@@ -68,7 +68,11 @@ bash scripts/stage_xystem.sh
 2. 入力ファイルの存在・最小サイズ確認（欠けていたらここで止まる）。
 3. `build/staging/xystem/` を作り直す。
 4. Cryptex 器を生成する（`scripts/build_cryptex_container.py`、os.dmg は実物、
-   apticket のみ明示的なダミー。`--allow-dummy` の警告は `BUILD_INFO.json` に記録）。
+   apticket のみ明示的なダミー。`--allow-dummy` は apticket 限定ではなく、
+   trustcache／root-hash／IM4M の全形式警告を警告に降格するフラグであり
+   （`scripts/build_cryptex_container.py` L94–110）、降格された警告は
+   `BUILD_INFO.json` に記録される。ダミーの *ファイル* が apticket のみ
+   であることと、フラグの降格範囲が全形式警告であることは別々の事実）。
 5. 小さい部品（KPF / openra1n / iBootPatch2 / Pongo.bin / jbinit ramdisk.dmg・binpack.dmg /
    DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld / openra1n payloads）をコピーする。
 6. rootfs dmg（6.8GB）はコピーせず SHA-256 を計算して台帳に記録する。
@@ -123,8 +127,10 @@ bash scripts/stage_xystem_17.sh
 - 17 rootfs dmg (`build/17/root17.dmg`、5,999,951,872 B、
   SHA-256 `68a60552dfcf889aed23c6d89177f9f2f8a2530004d25d25c85ecf5b33fbfc47`) は
   コピーせず台帳参照のみ。
-- apticket は 18 と同じくダミー (`--allow-dummy`、警告は `BUILD_INFO.json` に記録)。
-  実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
+- apticket は 18 と同じくダミー (`--allow-dummy`。`--allow-dummy` は
+  apticket 限定ではなく trustcache／root-hash／IM4M の全形式警告を警告に
+  降格する。`scripts/build_cryptex_container.py` L94–110。警告は
+  `BUILD_INFO.json` に記録)。実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
 
 生成物（2026-12-30 実行済み、検証ログ `logs/stage_xystem17-verify.log`）：
 - `build/staging/xystem17/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
@@ -178,7 +184,10 @@ bash scripts/stage_xystem.sh
 - kernelcachd の missing 欄は「ステージング内の `rootfs/kernelcache.im4p` を
   自機 IM4M で包む」に更新。stock ドナー `kernelcache.release.ipad7c` は使わない。
 - devicetred の missing 欄は「DT v4 を IM4P 化し IM4M で包む」に更新。
-- apticket は §3 と同じくダミー (`--allow-dummy`、警告は `BUILD_INFO.json` に記録)。
+- apticket は §3 と同じくダミー (`--allow-dummy`。`--allow-dummy` は
+  apticket 限定ではなく trustcache／root-hash／IM4M の全形式警告を警告に
+  降格する。`scripts/build_cryptex_container.py` L94–110。警告は
+  `BUILD_INFO.json` に記録)。
   実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
 - sep-firmware.j171.RELEASE.im4p は 18 では未抽出のため引き続き missing。
 
@@ -202,6 +211,103 @@ os.dmg / app.dmg ともにオフセット +32 に `NXSB` (APFS コンテナ) を
 sidecar 4 点の FourCC は System `trcs` / `cssy`、App `trca` / `casy` で 18 と同一。
 17 トラックのステージング（`build/staging/xystem17/`、MANIFEST の SHA-256 および
 ファイル一覧）は再ステージ前後で不変であることを確認済み。
+
+## 3.7 17 トラック stage-1 SSH 到達計画（文書のみ。実機未検証）
+
+stage-1（headless SSH ブート）の SSH 到達経路と成功判定を明文化する。
+本節は 17 トラック用。18 トラックの SSH も同じ機構（上流の Wi-Fi SSH）
+だが、18 用ステージングへの組み込みは別途行うこと。
+
+### 機構（上流の Wi-Fi SSH）
+
+- 上流の移植先システムへの SSH は palera1n の binpack の dropbear を
+  Wi-Fi のポート 2222 で動かす方式である
+  （`refs/iphone-7-7p-ios-18/run.tool` L1342–1353、L1843–1846、
+  `refs/iphone-7-7p-ios-18/README.md` L57）。
+- 仕組み：jbinit がブート時に `/private/etc/rc.d/zz_sshd.sh` を実行し、
+  binpack の dropbear を `-s -r $K/hostkey -p 2222` で起動する。鍵認証のみ
+  （`artifacts/portssh_key`。初回実行時に `ssh-keygen -t ed25519` で生成
+  され、リポジトリには同梱されない。同 run.tool L401–404）。公開鍵は
+  システムボリュームの `/portdiag/ssh/authorized_keys` に置く。
+  ホスト鍵は初回ブート時に `/portdiag/ssh/hostkey` として生成される。
+  root のシェルは `/bin/sh` → `/cores/binpack/bin/sh` のシンボリックリンク
+  （iOS 17 には `/bin/sh` が無い）。起動スクリプト本体は
+  `refs/iphone-7-7p-ios-18/artifacts/sshd.sh`（ログは
+  `/portdiag/ssh/dropbear.log`、起動完了マーカーは
+  `/portdiag/ssh/started`）。
+- 接続コマンド（上流どおり。同 run.tool L1846）：
+  `ssh -i artifacts/portssh_key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<phone ip>`
+  （phone ip はルータの DHCP リース等から取得する。headless のため
+  デバイス画面では確認できない）。
+
+### N112 17 トラックでの未実施部分（2026-12-31 確認）
+
+- `build/staging/xystem17/` には SSH 部品が無い。`zz_sshd.sh`・
+  `portdiag/`・`portssh_key` はステージングに含まれておらず、
+  `scripts/stage_xystem_17.sh` も SSH を組み込まない（2026-12-31 に
+  `find build/staging/xystem17 -name '*ssh*' -o -name '*portdiag*'` で
+  0 件を確認）。実機フェーズの前に次をステージングへ追加する必要がある
+  （**未実施**。本タスクでは文書化のみ）：
+  1. `ssh-keygen -q -t ed25519 -N '' -C iphone-port -f artifacts/portssh_key`
+     で鍵を生成する（上流の初回実行時生成と同じ。秘密鍵は VM・ホストで
+     保管し、ステージング台帳には公開鍵のハッシュのみ記録する）。
+  2. `refs/iphone-7-7p-ios-18/artifacts/sshd.sh` を
+     `$stage/private/etc/rc.d/zz_sshd.sh`（755）として置く。
+  3. `portssh_key.pub` を `$stage/portdiag/ssh/authorized_keys`（644）
+     として置く。
+  4. `$stage/bin/sh` → `/cores/binpack/bin/sh` のシンボリックリンクを作る
+     （17 rootfs に `/bin/sh` が無い場合のみ。上流の L1353 と同じ条件）。
+- 17 rootfs（`build/17/root17.dmg`）自体には `sshd`／`dropbear` は無い
+  （2026-12-31 に `usr/sbin`・`usr/libexec` の一覧で 0 件を確認）。
+  SSH は stock の sshd ではなく上流方式の binpack dropbear に依存する。
+
+### ブート経路（17 トラック）
+
+- §5 フェーズ C の起動シーケンスを 17 用部品で読む：kernelcache は
+  kc17 展開物（`build/staging/xystem17/rootfs/kc17.im4p.decompressed`）、
+  DT は v3-17、sep-firmware はステージ済み。§5 の本文は 18 トラックの
+  記述であるため、17 では各部品を 17 用に置き換える。
+- 前提ゲート（未完了）：sep_racer（別ネットワーク経由で入手。§1 在庫表
+  missing）、実機 IM4M（G-5。apticket はダミーのまま。§3.5）、RD17 分割
+  の実行（`bk_files` 事前カウント。0 件なら分割しない。
+  `docs/rd17-investigation.md`）、上記の SSH ステージング追加、
+  G-2／G-4／G-6（§4 冒頭）。
+- SSHRD ramdisk への SSH（USB 経由 `iproxy 2222 22`＋パスワード `alpine`。
+  上流 run.tool L300／L309–321）は ramdisk 用であり、ブートした 17
+  システムへの SSH ではない。混同しないこと。
+
+### 成功判定（stage-1 SSH 到達）
+
+以下をすべて満たしたとき stage-1 SSH 到達とする。いずれも実機での
+観測はまだ無く、判定基準の定義のみである（未検証）：
+
+1. `ssh -i artifacts/portssh_key -p 2222 root@<phone ip>` で root ログイン
+   が成功する。
+2. `uname -a` が Darwin 23.6.0（17.7 カーネル）を示す。
+3. `sysctl hw.model` が `N112AP` を返す。
+4. `/portdiag/ssh/dropbear.log` に dropbear の起動記録があり、
+   `/portdiag/ssh/started` が存在する。
+- 第1段の達成基準は `docs/NEXT_STEPS.md` L109 の「アクティベーション画面
+  表示または SSH 到達」と同じ。初回ブートがセットアップアシスタントや
+  アクティベーション画面で止まる場合、SSH 到達が第1段の成功判定になる。
+  Activation Lock の影響は実施時の確認項目（§5 参照）。
+
+### 失敗時の切り分け（未検証）
+
+- Wi-Fi が上がらなければ SSH には到達できない。Wi-Fi bring-up
+  （BCM4345 ファームウェア供給・`wlan.factory=1`・PlatformConfig 配置）
+  は実機のみで確認可能（`docs/17-port-prep.md` §2.1）。
+- シリアルコンソールは無い。DT v3-17 に serial-device は存在しない
+  （`docs/17-port-prep.md` §4）。ブート途中のログはシリアルでは取れない。
+- 失敗時の調査は SSHRD ramdisk から行う：Xystem と Preboot をマウントし、
+  `/portdiag/ssh/dropbear.log`・`/portdiag/ssh/hostkey`・
+  `/portdiag/ssh/started` の有無、`zz_sshd.sh`・`authorized_keys`・
+  `/bin/sh` シンボリックリンクの配置、Wi-Fi dext／ファームウェアの配置を
+  確認する。jbinit が rc.d を実行したかどうかも、ここで確認するしかない
+  （未検証）。
+- Wi-Fi 不成立時にブート段階を識別する方法は未確立。カーネルが起動した
+  かどうかは、SSHRD からの再マウントでのファイル確認と、デバイスの
+  挙動（画面・発熱・USB 接続状態）からの推測にとどまる（未検証）。
 
 ## 4. フェーズ B — 実機工程（SSHRD 上。コマンド列のみ。実行は別途許可が必要）
 
@@ -323,6 +429,11 @@ B-7 まで触らない。
 
 ### B-7. /var 調整と fakefs 契約の成立（ベース 15 を起動して行う）
 
+**実行前の必須退避：** B-7 の `rm -rf /private/var/staged_system_apps`
+はベース 15 の staged_system_apps を削除する。退避なしでは復旧できない
+ため、実行前に `/private/var/staged_system_apps` をホストへ退避すること
+（§6 ロールバック表の B-7 後行を参照）。
+
 ```sh
 palera1n -l                              # ベース 15 を rootless で起動（F-1 解決により -l で確定）
 # palera1n 内蔵 SSH で接続
@@ -372,8 +483,10 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 - `sep sep_flag 0x12`：iPad 6 と同じ値を使う（`docs/sep-flag-investigation.md`）。
 - `palera1n_flags 0x1`：rootful ビットのみ。
 - 初回起動：iPad 6 では Wi-Fi モデルは 17 のセットアップ未完了なら 18 を scratch から
-  セットアップ可能。N112 は Wi-Fi のみのため同条件の見込み。ただし 15 のセットアップ
-  状態と Activation Lock の影響は実施時の確認項目。
+  セットアップ可能。**本項は 18 トラックの記述である。** N112 は Wi-Fi のみのため同条件の見込み。ただし 15 のセットアップ
+  状態と Activation Lock の影響は実施時の確認項目。17 トラックでは同文の
+  「18」を「17」に読み替える（17 のセットアップ未完了なら 17 を scratch から
+  セットアップ可能、の見込み。未検証）。
 
 ### LLB.img4 の用意（フェーズ C の前段）
 
@@ -393,6 +506,8 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
 |---|---|
 | Xystem 構築前 | 何も壊れていない。SSHRD で dump した blob 等の成果物はホストに残る |
 | Xystem 構築後、17/18 起動前 | SSHRD から Xystem ボリュームを削除し、Preboot の cryptex1/currend を除去、kernelcache.bak を戻すことで 15 に復帰 |
+| B-7 実行後、17/18 起動前（staged_system_apps 移動・nvram 設定・orig-fs 作成済み） | (1) Xystem 内の staged_system_apps を戻す：ベース 15（palera1n 内蔵 SSH）から Xystem を `/cores/fs/fake` にマウントし、`mv /private/var/staged_system_apps /cores/fs/fake/private/var/staged_system_apps` で Xystem 側へ戻す。(2) ベース 15 の staged_system_apps を B-7 前の退避から `/private/var` へ戻す。**退避していない場合はベース 15 の staged_system_apps は復旧できない**（B-7 の `rm -rf` で削除済みのため）。(3) `nvram -d p1-fakefs-rootdev` で NVRAM 変数を除去する（`nvram -d` の形は `refs/iphone-7-7p-ios-18/run.tool` L1984 の使用例による。NVRAM_RESET では `p1-fakefs-rootdev` は残る。同 run.tool L1982 の注記）。(4) `orig-fs` スナップショットの削除手順は未検証（残置した場合の影響も未検証）。(5) その後「Xystem 構築後、17/18 起動前」行と同じ手順（Xystem ボリューム削除・Preboot の cryptex1/currend 除去・kernelcache.bak 復帰） |
+| Data 分割後（RD17 分割を実行済み） | 分割は one-time である（`refs/iphone-7-7p-ios-18/README.md` L44）。分割を元に戻す手順は refs に無く未検証。分割済み Data でベース 15 が起動するかも未検証。復旧手順は B-7 後行と同じ（staged_system_apps 復旧・nvram 除去・Xystem 削除・cryptex 除去・kernelcache.bak 復帰）うえで、Data は分割済みのまま残ることを前提とする。分割の実行前には `bk_files` の事前カウントを行い、0 件なら分割しないこと（`docs/rd17-investigation.md`、runbook §4 前提ゲート参照） |
 | 17/18 起動に失敗した場合 | SSHRD に戻り、Preboot・Xystem の状態を確認。kernelcache.bak を戻せば 15 が起動する（テザード不要に戻る） |
 
 **絶対に実行しないこと：** 18 構築後に「すべてのコンテンツと設定を消去」を実行しない
@@ -407,7 +522,9 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
 - [x] Pongo.bin（Turdus）のビルド — 完了（2026-12-19、`build/tools/pongo/Pongo.bin`）
 - [x] jbinit ramdisk.dmg / binpack.dmg のビルド — 完了（2026-12-19、`build/tools/jbinit/`）
 - [ ] sep_racer バイナリの入手（別ネットワーク経由）
-- [ ] sep-firmware.j171.RELEASE.im4p の抽出（VM 内で可）
+- [ ] sep-firmware.j171.RELEASE.im4p の抽出（VM 内で可。**18 トラック分**。
+  17 トラック分は `build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`
+  として抽出済み。§3.5 参照）
 - [ ] SSHRD `./sshrd.sh 15.8` の引数形式
 - [ ] newfs_apfs フラグの 15 世代 ramdisk での挙動
 - [ ] apfs_invert の 15 世代 SSHRD ramdisk での実在と挙動
@@ -480,3 +597,20 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
   識別）を本書または NEXT_STEPS に明文化する。(3) `--allow-dummy` を
   apticket に限定するか、実機投入前に全成果物の形式・由来・ハッシュを
   独立検証するゲートを設ける。
+- 修正記録（2026-12-31、本タスク）：(1) §6 ロールバック表に B-7 後行と
+  Data 分割後行を追加し、B-7 に実行前の退避の必須手順を追加した。
+  staged_system_apps は退避からの復旧、nvram は `nvram -d
+  p1-fakefs-rootdev`（`run.tool` L1984 の形。NVRAM_RESET では残る。
+  同 L1982）、orig-fs スナップショットの削除手順は未検証と明記。分割は
+  one-time（`refs/iphone-7-7p-ios-18/README.md` L44）で、分割を元に戻す
+  手順と分割済み Data でのベース 15 起動は未検証と明記。(2) §3.7 として
+  17 トラック stage-1 SSH 到達計画を追加した（上流の Wi-Fi SSH：binpack
+  dropbear ポート 2222・鍵認証・`zz_sshd.sh`・`portssh_key`。N112 の
+  ステージングには SSH 部品が無いことを 2026-12-31 に確認し、追加手順を
+  未実施として明記。成功判定 4 項目と失敗時の切り分けを定義。すべて
+  未検証）。(3) `--allow-dummy` は apticket 限定ではなく全形式警告の
+  降格である旨を §3／§3.5／§3.6 の 3 箇所に明記した
+  （`scripts/build_cryptex_container.py` L94–110）。「apticket に限定
+  する」という選択肢は取らず、正確な記述への修正で対応した。実機投入前
+  の全成果物の独立検証ゲートは、MANIFEST の size+SHA-256 照合（§3.5／
+  §3.6 の検証結果）が既にあるため新設しない。
