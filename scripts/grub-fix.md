@@ -1,9 +1,18 @@
+# GRUB 復旧スクリプト（Ubuntu SD インストール用）
+
+2026-12-31 のインストールは `grub-install` で失敗した。原因は、
+SD カードに残っていた Ventoy 時代の 32MB ESP（`VTOYEFI`）が
+フォーマットされずに使われ、容量不足（`mmx64.efi` のコピーで ENOSPC）に
+なったこと。Ubuntu 本体は正常にインストール済みで、ブートローダーだけ
+欠けている状態。このスクリプトは Ventoy の EFI ファイルを消し、
+chroot 内で GRUB を入れ直す。
+
+ライブ USB のセッションで実行する。`/dev/sda2` のラベルが `VTOYEFI`
+でなければ中断する安全装置つき。
+
+```bash
 #!/bin/bash
 # GRUB recovery for the Ubuntu SD install (2026-12-31).
-# The installer failed at grub-install: the 32MB Ventoy ESP (VTOYEFI)
-# was preserved, not formatted, and ran out of space (ENOSPC on mmx64.efi).
-# This script clears Ventoy's EFI files and installs GRUB manually.
-# Run on the live USB session. Aborts unless /dev/sda2 is labelled VTOYEFI.
 set -e
 
 # --- safety check: /dev/sda must be the SD card ---
@@ -32,3 +41,12 @@ update-grub
 EOF
 sudo umount -R /mnt
 echo "Done. Reboot and select Ubuntu from the boot menu."
+```
+
+## 使い方
+
+```sh
+curl -sSL https://muse.ai/files/1422043894324282/1184445067785354/ps0afqc4dgj2l83w5vcic0hz/grub-fix.md -o /tmp/grub-fix.md
+```
+
+中身を確認して、コードブロック内のコマンドを実行する。

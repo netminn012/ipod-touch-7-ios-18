@@ -61,13 +61,15 @@ grub-install: error: cannot copy `/usr/lib/shim/mmx64.efi' to
 ライブ USB のままターミナルを開き（Ctrl+Alt+T）、実行する。
 デバイス名は起動のたびに変わるため、まず `lsblk` で 62.53GB の
 Generic SD/MMC/MS PRO の文字を確認し、`sdX` を置き換えること。
-手打ちが面倒な場合は、復旧スクリプト `scripts/grub-fix.txt` を使う。
+手打ちが面倒な場合は、復旧スクリプト `scripts/grub-fix.md` を使う。
 `/dev/sda2` のラベルが `VTOYEFI` でなければ中断する安全装置つき。
 
 ```sh
-curl -sSL https://muse.ai/files/1422043894324282/1723417359482724/th94mnkbwy1ivlj4q95j396j/grub-fix.txt -o /tmp/grub-fix.txt
-bash /tmp/grub-fix.txt
+curl -sSL https://muse.ai/files/1422043894324282/1184445067785354/ps0afqc4dgj2l83w5vcic0hz/grub-fix.md -o /tmp/grub-fix.md
 ```
+
+ダウンロードしたら開いて、コードブロック内のコマンドを実行する。
+（.md はそのままでは実行できないため、ダウンロードして読む形になる）
 
 ```sh
 lsblk -o NAME,SIZE,MODEL,LABEL
