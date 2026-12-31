@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# stage_xystem.sh — N112 向け Xystem 構築の VM 側ステージング。
+# stage_xystem.sh — N112 向け Xystem 構築の 18 用 VM 側ステージング。
 #
 # 目的: 実機工程の前に、VM 内で用意できる部品を build/staging/xystem/ に集め、
 # 検証し、台帳 (MANIFEST.json) を作る。実機への接続・書き込みは一切行わない。
+#
+# 2026-12-31 再ステージ: DT は v4 (e-apfs 付き、split-Data 前提)、kernelcache は
+# prebuilt の圧縮 IM4P (refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p)。
+# 旧ステージング (DT v2、kernelcache 未ステージ) は git 履歴に残る。
+# 17 トラック (scripts/stage_xystem_17.sh、build/staging/xystem17/) は変更しない。
 #
 # 集めるもの (VM 内で揃っている部品):
 #   - 復号済み rootfs dmg (参照のみ。6.8GB のためコピーせず台帳に記録)
@@ -10,11 +15,14 @@
 #     apticket のみダミー。実機の onboard blob ダンプで差し替える)
 #   - KPF / openra1n / iBootPatch2 (ビルド済み)
 #   - Turdus Pongo.bin、jbinit ramdisk.dmg / binpack.dmg (2026-12-19 ビルド済み)
-#   - DeviceTree ドラフト、復号済み LLB、N112 用 jetsam plist、抽出済み dyld (参照用)
+#   - DeviceTree v4、prebuilt kernelcache (圧縮 IM4P)、復号済み LLB、
+#     N112 用 jetsam plist、抽出済み dyld (参照用)
 #
 # 揃っていないもの (台帳の missing 欄に記録。実機工程の前に別途用意が必要):
 #   - sep_racer バイナリ
 #   - LLB.img4 / devicetred.img4 / kernelcachd / EVA.img4 (IM4M 署名が必要)
+#     kernelcachd の入力はステージング内の prebuilt 圧縮 IM4P
+#     (rootfs/kernelcache.im4p)。実機由来の IM4M で包む。
 #   - apticket.n112ap.im4m の実物 (onboard blob ダンプ由来)
 #   - sep-firmware.j171.RELEASE.im4p (iPad 7 IPSW から未抽出)
 #
@@ -41,10 +49,23 @@ IBOOTPATCH2="$PROJ/build/tools/ibootpatch2/iBootpatch2"
 PONGO_BIN="$PROJ/build/tools/pongo/Pongo.bin"
 JBINIT_RAMDISK="$PROJ/build/tools/jbinit/ramdisk.dmg"
 JBINIT_BINPACK="$PROJ/build/tools/jbinit/binpack.dmg"
-DT_DRAFT="$PROJ/build/devicetree/DeviceTree.n112-ios18-draft.bin"
+DT_V4="$PROJ/build/devicetree/DeviceTree.n112-ios18-draft-v4.bin"
+# prebuilt kernelcache (圧縮 IM4P)。run.tool L1602 は圧縮 IM4P を IM4M で包むため、
+# 展開物 (build/scratch/prebuilt.im4p.decompressed) ではなくこちらをステージする。
+# 17 トラックが kc17 の展開物をステージするのと異なるが、18 では元の圧縮 IM4P が
+# refs/ に残っているため直接使える。docs/prebuilt-kernelcache-evaluation.md L25/L182/L197。
+KC_PREBUILT="$PROJ/refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p"
 LLB_DEC="$PROJ/build/llb/LLB.n112.dec.bin"
 JETSAM="$PROJ/build/rootfs/n112-jetsam/com.apple.jetsamproperties.N112.plist"
 DYLD_EXTRACTED="$PROJ/build/rootfs/extracted/dyld/dyld"
+
+# 期待ハッシュ (DT v4 は docs/dt-add-port.md 記載値。prebuilt は
+# docs/prebuilt-kernelcache-evaluation.md L25 記載値)
+DT_V4_SHA="76359708b9bee75807acd6a18895d32816d4e6727b8f8dbdbb66810334e764df"
+KC_PREBUILT_SHA="fe1e40896f1d7ed2de730927a4b8b26dddc3838aa2fecca5b68fe9f897745fc7"
+# prebuilt 展開物の SHA-256 (docs/prebuilt-kernelcache-evaluation.md L26)。
+# 台帳の notes 欄に記録する (展開物自体はステージしない)。
+KC_PREBUILT_DEC_SHA="dd4a97d811324d9ac65122cb52e310d58d85ec08474d05590d2275e876b16f07"
 
 echo "== ステージング先: $STAGE"
 
@@ -86,10 +107,26 @@ check_file "$IBOOTPATCH2"   20000      "iBootPatch2"
 check_file "$PONGO_BIN"     200000     "Pongo.bin (Turdus)"
 check_file "$JBINIT_RAMDISK" 2000000   "jbinit ramdisk.dmg"
 check_file "$JBINIT_BINPACK" 3000000   "jbinit binpack.dmg"
-check_file "$DT_DRAFT"      100000     "DeviceTree ドラフト"
+check_file "$DT_V4"        100000     "DeviceTree v4 (e-apfs 付き)"
+check_file "$KC_PREBUILT"  20000000   "prebuilt kernelcache (圧縮 IM4P)"
 check_file "$LLB_DEC"       500000     "復号済み LLB"
 check_file "$JETSAM"        40000      "N112 用 jetsam plist"
 check_file "$DYLD_EXTRACTED" 900000    "抽出済み dyld (参照用)"
+
+# --- 2b. 既知ハッシュの照合 (DT v4・prebuilt kernelcache) ---
+# check_sha: ファイルの SHA-256 が期待値と一致することを確認する。
+check_sha() {
+  local path="$1" expected="$2" label="$3"
+  local actual
+  actual="$(sha256sum "$path" | cut -d' ' -f1)"
+  if [ "$actual" != "$expected" ]; then
+    echo "ERROR: ${label} の SHA-256 が不一致です: 期待 ${expected}、実際 ${actual}" >&2
+    exit 1
+  fi
+  echo "OK: ${label} sha256=${actual} (期待値と一致)"
+}
+check_sha "$DT_V4" "$DT_V4_SHA" "DeviceTree v4"
+check_sha "$KC_PREBUILT" "$KC_PREBUILT_SHA" "prebuilt kernelcache (圧縮 IM4P)"
 
 # --- 3. ステージング領域の作り直し (生成物のみ。入力は触らない) ---
 rm -rf "$STAGE"
@@ -121,7 +158,10 @@ cp "$IBOOTPATCH2" "$STAGE/tools/iBootpatch2"
 cp "$PONGO_BIN" "$STAGE/tools/Pongo.bin"
 cp "$JBINIT_RAMDISK" "$STAGE/tools/ramdisk.dmg"
 cp "$JBINIT_BINPACK" "$STAGE/tools/binpack.dmg"
-cp "$DT_DRAFT" "$STAGE/rootfs/DeviceTree.n112-ios18-draft.bin"
+cp "$DT_V4" "$STAGE/rootfs/DeviceTree.n112-ios18-draft-v4.bin"
+# prebuilt kernelcache は圧縮 IM4P のままステージする。run.tool L1602 が
+# 圧縮 IM4P を IM4M で包んで kernelcachd にするため (展開物は $kc_src に入らない)。
+cp "$KC_PREBUILT" "$STAGE/rootfs/kernelcache.im4p"
 cp "$LLB_DEC" "$STAGE/rootfs/LLB.n112.dec.bin"
 cp "$JETSAM" "$STAGE/rootfs/com.apple.jetsamproperties.N112.plist"
 cp "$DYLD_EXTRACTED" "$STAGE/rootfs/dyld-extracted"
@@ -137,11 +177,13 @@ echo "OK: rootfs dmg sha256=${ROOTFS_SHA}"
 # --- 7. 台帳 MANIFEST.json の生成 ---
 # ステージング内の全ファイルを走査して size/sha256 を記録し、参照のみの
 # 大きなファイルと未入手の部品 (missing) を併記する。
-ROOTFS_SHA="$ROOTFS_SHA" ROOTFS_DMG="$ROOTFS_DMG" STAGE="$STAGE" python3 - <<'PYEOF'
+ROOTFS_SHA="$ROOTFS_SHA" ROOTFS_DMG="$ROOTFS_DMG" STAGE="$STAGE" \
+KC_PREBUILT_SHA="$KC_PREBUILT_SHA" KC_PREBUILT_DEC_SHA="$KC_PREBUILT_DEC_SHA" python3 - <<'PYEOF'
 import hashlib, json, os
 
 stage = os.environ["STAGE"]
 manifest = {"generated_by": "scripts/stage_xystem.sh",
+            "target": "iOS 18 (iPadOS 18.7.12 donor, prebuilt kernelcache, DT v4)",
             "staged_files": [], "referenced_files": [], "missing": []}
 
 # ステージング内の全ファイルを記録する (台帳自体は除外)。
@@ -166,6 +208,17 @@ manifest["referenced_files"].append({
     "sha256": os.environ["ROOTFS_SHA"],
     "note": "復号済み rootfs dmg。実機工程で /mnt8/root.dmg へ転送する"})
 
+# prebuilt kernelcache のハッシュ (圧縮 IM4P は staged_files 欄にも記録される。
+# 展開物はステージしないため、こちらに記録して照合できるようにする)。
+# 展開物の同一性は docs/prebuilt-kernelcache-evaluation.md で確立済み
+# (圧縮 IM4P を展開し 51,085,312 B、241 kexts、stock + 13 注入を確認)。
+manifest["notes"] = {
+    "kernelcache_im4p_sha256": os.environ["KC_PREBUILT_SHA"],
+    "kernelcache_decompressed_sha256": os.environ["KC_PREBUILT_DEC_SHA"],
+    "kernelcache_note": "ステージング内の rootfs/kernelcache.im4p は prebuilt の圧縮 IM4P そのもの (refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p)。run.tool L1602 が圧縮 IM4P を IM4M で包んで kernelcachd にする (default_kc L227-233)。展開物を $kc_src に入れる経路はないため、展開物はステージしない。17 トラックが kc17 の展開物をステージするのとは異なる",
+    "dt_note": "DT は v4 (e-apfs 付き、split-Data 前提)。v3 との差分は e-apfs 追加のみ (docs/dt-add-port.md)。unsplit Data では使ってはならない (keybagd が再起動する)。v3 は unsplit テスト用として build/devicetree/ に残る",
+}
+
 # 未入手の部品。いずれも実機工程の前に別途用意が必要。
 # (Pongo.bin・ramdisk.dmg・binpack.dmg は 2026-12-19 ビルド完了のため
 #  ステージングに含め、missing からは外した。)
@@ -181,10 +234,10 @@ manifest["missing"] = [
      "note": "復号済み LLB に iBoot64Patcher + iBootPatch2 を適用し、実機由来の IM4M で署名する。実機工程 (G-5 の blob ダンプ) が前提"},
     {"name": "devicetred.img4",
      "status": "missing",
-     "note": "DeviceTree ドラフトを IM4P 化し IM4M で包む。LLB.img4 と同じく実機由来の IM4M が前提"},
+     "note": "DeviceTree v4 を IM4P 化し IM4M で包む。LLB.img4 と同じく実機由来の IM4M が前提"},
     {"name": "kernelcachd",
      "status": "missing",
-     "note": "iPad 7 kernelcache.release.ipad7c を自機 IM4M で包む。実機由来の IM4M が前提"},
+     "note": "ステージング内の rootfs/kernelcache.im4p (prebuilt 圧縮 IM4P) を自機 IM4M で包む。実機由来の IM4M が前提。stock ドナー kernelcache.release.ipad7c は使わない (docs/prebuilt-kernelcache-evaluation.md §7)"},
     {"name": "EVA.img4",
      "status": "missing",
      "note": "iPad 7 IPSW の Firmware/ave/AppleAVE2FW_H9.im4p を IM4M で包む。T8010 共通の見込み。要実物確認"},

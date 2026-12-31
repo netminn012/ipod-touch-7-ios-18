@@ -24,14 +24,15 @@
 | KPF（iPod9,1 パッチ済み、136,344 B） | built（実機未検証） | `build/tools/kpf/checkra1n-kpf-pongo` |
 | openra1n（ipad6 ブランチ fc33c77、126,240 B + payloads 7個） | built（実機未検証） | `build/tools/openra1n/` |
 | iBootPatch2（ipad6 ブランチ 043bb71 + avef 修正、22,424 B） | built（LLB コピーで機能検証済み） | `build/tools/ibootpatch2/iBootpatch2` |
-| DeviceTree ドラフト（137,032 B） | implemented / statically verified | `build/devicetree/DeviceTree.n112-ios18-draft.bin` |
+| DeviceTree v4（138,252 B、e-apfs 付き、split-Data 前提） | implemented / statically verified | `build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`（SHA-256 `76359708…764df`）。v3 との差分は e-apfs 追加のみ（`docs/dt-add-port.md`）。ステージング先 `build/staging/xystem/rootfs/DeviceTree.n112-ios18-draft-v4.bin`。unsplit Data では使ってはならない。v2 の旧ファイル `DeviceTree.n112-ios18-draft.bin`（137,032 B）はディスクに残る |
+| prebuilt kernelcache（圧縮 IM4P、23,563,877 B） | statically verified | `refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p`（SHA-256 `fe1e4089…45fc7`）。iPad 7 18.7.12 ドナー＋13 注入、削除 0、241 kexts。stage-1 SSH ブート用として USABLE（`docs/prebuilt-kernelcache-evaluation.md`）。ステージング先 `build/staging/xystem/rootfs/kernelcache.im4p`。展開物は 51,085,312 B（SHA-256 `dd4a97d8…16f07`、ステージしない）。`run.tool` L1602 は圧縮 IM4P を IM4M で包むため展開物は入力にならない |
 | 復号済み LLB（530,624 B、iBoot-7459.140.15） | statically verified | `build/llb/LLB.n112.dec.bin`。パッチ適用・署名は未実施（IM4M が前提） |
 | 抽出済み dyld（968KB、cryptex1/current 文字列あり） | statically verified | `build/rootfs/extracted/dyld/dyld`。書き換えは実機側で行う（§4 手順6。VM には ldid が無いため VM 内での再署名は不可） |
 | Pongo.bin（Turdus） | **built（実機未検証）** | `build/tools/pongo/Pongo.bin`（237,792 B、SHA-256 `25e89a9d…952fe`）。2026-12-19 に turdus-m3rula/PongoOS `dev/sephaxx` からソースビルド完了（ユーザー承認 2026-12-19 00:56 JST により実行リスク検査の保留を解除。`docs/pongo-evaluation-report.md` §6）。checkra1n 版 PongoOS は sep コマンドを持たず代替にならない |
 | jbinit ramdisk.dmg / binpack.dmg | **built（実機未検証）** | `build/tools/jbinit/ramdisk.dmg`（2,097,152 B、SHA-256 `63334320…5bc18`）・`build/tools/jbinit/binpack.dmg`（3,394,876 B、SHA-256 `b9679b9f…2bed`）。2026-12-19 に `tools/jbinit-src` から `gmake -j10 DEV_BUILD=1` でソースビルド完了（`docs/jbinit-build-report.md` §8）。前提条件の欠落は同報告の手順で全て解決済み |
 | sep_racer（v1.0.4 バイナリ） | **missing** | sep.lol は VM から到達不可。ユーザーの PC 等の別ネットワーク経由で入手し `data/sep/sep_racer` に保管、SHA-256 を記録する |
 | apticket.n112ap.im4m（実物） | **placeholder** | SSHRD で onboard blob を dump し `img4 -i disk2.bin -m IM4M` で抽出する。実機工程 G-5 が前提 |
-| LLB.img4 / devicetred.img4 / kernelcachd / EVA.img4 | **missing** | いずれも実機由来の IM4M による署名が前提。LLB は iBoot64Patcher → iBootPatch2 の順でパッチする |
+| LLB.img4 / devicetred.img4 / kernelcachd / EVA.img4 | **missing** | いずれも実機由来の IM4M による署名が前提。LLB は iBoot64Patcher → iBootPatch2 の順でパッチする。kernelcachd の入力はステージング内の prebuilt 圧縮 IM4P（`rootfs/kernelcache.im4p`）で、stock ドナー `kernelcache.release.ipad7c` は使わない（§3.6 参照）。devicetred は DT v4 を repack する |
 | sep-firmware.j171.RELEASE.im4p | **missing（VM 内で抽出可）** | iPad 7 IPSW の `Firmware/` から抽出する。N112 は Wi-Fi のみのため j171 |
 
 ## 2. 容量予算（128GB 機）
@@ -83,6 +84,9 @@ bash scripts/stage_xystem.sh
 
 **注意：ステージング内の Cryptex 器は apticket がダミーのため、そのまま実機に置いてはならない。**
 実機工程で onboard blob ダンプ由来の実物 IM4M に差し替えてから使うこと。
+
+2026-12-31 に DT v4＋prebuilt kernelcache で再ステージした（§3.6 参照）。
+以後、18 トラックのステージングは §3.6 の状態が現行である。
 
 ## 3.5 フェーズ A-17 — 17 用 VM 側ステージング（実施済み、2026-12-30）
 
@@ -137,6 +141,67 @@ rootfs のハッシュは `docs/17-port-prep.md` 記載値と一致
 Cryptex 器のレイアウトは `docs/cryptex-design.md` §4.1 通り
 (Preboot 直下 `cryptex1/currend/`、部品 7 点 + `BUILD_INFO.json`)。
 os.dmg / app.dmg ともにオフセット +32 に `NXSB` (APFS コンテナ) を確認。
+
+## 3.6 フェーズ A-18v4 — 18 用 VM 側ステージングの v4 再実行（実施済み、2026-12-31）
+
+§3 のステージングを DT v4＋prebuilt kernelcache で再実行した。17 トラック
+（§3.5、`build/staging/xystem17/`）は変更していない。
+
+スクリプト: `scripts/stage_xystem.sh`（2026-12-31 更新。再実行可。入力ファイルは変更しない）。
+
+```sh
+bash scripts/stage_xystem.sh
+```
+
+§3（2026-12-18 実行分）との違い：
+- DT は v4 (`build/devicetree/DeviceTree.n112-ios18-draft-v4.bin`、138,252 B、
+  SHA-256 `76359708b9bee75807acd6a18895d32816d4e6727b8f8dbdbb66810334e764df`)。
+  e-apfs 付き、split-Data 前提。v3 との差分は e-apfs 追加のみ
+  (`docs/dt-add-port.md`)。unsplit Data では使ってはならない。
+  旧ファイル `DeviceTree.n112-ios18-draft.bin`（v2 内容、137,032 B）は
+  `build/devicetree/` に残るが、ステージングには含まれない。
+- kernelcache は prebuilt の圧縮 IM4P
+  (`refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p`、23,563,877 B、
+  SHA-256 `fe1e40896f1d7ed2de730927a4b8b26dddc3838aa2fecca5b68fe9f897745fc7`) を
+  `rootfs/kernelcache.im4p` としてコピー。`run.tool` L1602 は圧縮 IM4P を
+  IM4M で包んで kernelcachd にするため (`default_kc` L227–233)、展開物
+  (`build/scratch/prebuilt.im4p.decompressed`、51,085,312 B、
+  SHA-256 `dd4a97d811324d9ac65122cb52e310d58d85ec08474d05590d2275e876b16f07`) は
+  `$kc_src` に入らず、ステージしない。ハッシュは MANIFEST の notes 欄に記録。
+  17 トラックが kc17 の展開物をステージするのとは異なる
+  （18 では元の圧縮 IM4P が `refs/` に残っているため直接使える）。
+  `img4tool` での確認：IM4P type `krnl`、payload `0x01678e4b`
+  （23,563,851 B＝ファイルサイズ−26 B ヘッダ）、KBAG なし（未署名）。
+  なお同ビルドの `img4tool -e` による圧縮ペイロードの抽出は失敗する
+  （exit 2、main.cpp:314）が、ツールの制限でありファイルの問題ではない。
+  展開物の同一性は `docs/prebuilt-kernelcache-evaluation.md` で確立済み。
+- kernelcachd の missing 欄は「ステージング内の `rootfs/kernelcache.im4p` を
+  自機 IM4M で包む」に更新。stock ドナー `kernelcache.release.ipad7c` は使わない。
+- devicetred の missing 欄は「DT v4 を IM4P 化し IM4M で包む」に更新。
+- apticket は §3 と同じくダミー (`--allow-dummy`、警告は `BUILD_INFO.json` に記録)。
+  実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
+- sep-firmware.j171.RELEASE.im4p は 18 では未抽出のため引き続き missing。
+
+生成物（2026-12-31 実行済み、検証ログ `logs/stage_xystem18-verify.log`、
+実行ログ `logs/stage_xystem18-run.log`）：
+- `build/staging/xystem/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
+- `build/staging/xystem/tools/` — KPF / openra1n / iBootPatch2 / payloads
+- `build/staging/xystem/rootfs/` — DT v4 / prebuilt kernelcache (圧縮 IM4P) /
+  復号済み LLB / N112 jetsam plist / 抽出済み dyld
+- `build/staging/xystem/MANIFEST.json` — 台帳（staged 29 件、referenced 1 件、
+  missing 7 件：sep_racer、apticket 実物、LLB.img4、devicetred.img4、kernelcachd、EVA.img4、
+  sep-firmware.j171.RELEASE.im4p）
+- `build/staging/xystem/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
+
+検証結果：staged 29/29 件を size+SHA-256 で再照合し一致。DT v4・prebuilt kernelcache
+（圧縮 IM4P）・rootfs（6,845,104,128 B、SHA-256
+`8b8ec97e80acdfb3693c44e871a40c86f10e183817ea1bb1feb99ec72d04e163`、再計算で照合）の
+ハッシュは文書記載値と一致。Cryptex 器のレイアウトは `docs/cryptex-design.md` §4.1 通り
+(Preboot 直下 `cryptex1/currend/`、部品 7 点 + `BUILD_INFO.json`)。
+os.dmg / app.dmg ともにオフセット +32 に `NXSB` (APFS コンテナ) を確認。
+sidecar 4 点の FourCC は System `trcs` / `cssy`、App `trca` / `casy` で 18 と同一。
+17 トラックのステージング（`build/staging/xystem17/`、MANIFEST の SHA-256 および
+ファイル一覧）は再ステージ前後で不変であることを確認済み。
 
 ## 4. フェーズ B — 実機工程（SSHRD 上。コマンド列のみ。実行は別途許可が必要）
 
@@ -241,11 +306,14 @@ ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld
 
 | ファイル | 作成コマンド（ホスト側） | 宛先 |
 |---|---|---|
-| kernelcachd | `img4 -i kernelcache.release.ipad7c -M <IM4M> -o kernelcachd` | `/mnt6/<boot-manifest-hash>/System/Library/Caches/com.apple.kernelcaches/kernelcachd` |
+| kernelcachd | `img4 -i kernelcache.im4p -M <IM4M> -o kernelcachd` | `/mnt6/<boot-manifest-hash>/System/Library/Caches/com.apple.kernelcaches/kernelcachd` |
 | devicetred.img4 | `img4 -i devicetred -M <IM4M> -A -T dtre -o devicetred.img4` | `/mnt6/<boot-manifest-hash>/usr/standalone/firmware/devicetred.img4` |
 | EVA.img4 | `img4 -i AppleAVE2FW_H9.im4p -M <IM4M> -o EVA.img4` | `/mnt6/<boot-manifest-hash>/usr/standalone/firmware/FUD/EVA.img4` |
 
-- `devicetred` は N112-18 DT ドラフト（ステージング内）を repack したもの。
+- `kernelcache.im4p` はステージング内の prebuilt 圧縮 IM4P
+  (`build/staging/xystem/rootfs/kernelcache.im4p`)。stock ドナー
+  `kernelcache.release.ipad7c` は使わない（§3.6 参照）。
+- `devicetred` は N112-18 DT v4（ステージング内）を repack したもの。
   `AppleAVE2FW_H9.im4p` は iPad 7 IPSW の `Firmware/ave/` から（T8010 共通の見込み。要実物確認）。
 - `-A -T dtre` は IMG4 の type を device tree（dtre）とすること。LLB 用の
   `-A -T ibss`（§5 の LLB.img4 参照）と混同しないこと。
@@ -335,6 +403,7 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
 
 - [x] F-1：ベース rootfull 化の要否 — 解決済み（2026-12-18、rootfull 不要）
 - [x] VM 側ステージングの実施（`scripts/stage_xystem.sh`、2026-12-18）
+- [x] VM 側ステージングの v4 再実行（DT v4＋prebuilt kernelcache、`scripts/stage_xystem.sh` 更新、2026-12-31。検証ログ `logs/stage_xystem18-verify.log`、29/29 件照合一致）
 - [x] Pongo.bin（Turdus）のビルド — 完了（2026-12-19、`build/tools/pongo/Pongo.bin`）
 - [x] jbinit ramdisk.dmg / binpack.dmg のビルド — 完了（2026-12-19、`build/tools/jbinit/`）
 - [ ] sep_racer バイナリの入手（別ネットワーク経由）
