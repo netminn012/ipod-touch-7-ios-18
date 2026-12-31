@@ -327,8 +327,11 @@ sanity: matches C) and tested variants. The nearby-window anchor (anchor
 from a window within ±16 words of the pointer, strict agreement across all
 candidates/windows) measured 3 correct / 0 wrong on A-N112 and 2 / 0 on B.
 Ported to C — but the C run fired on 22 values in A, of which only 8
-matched truth and **14 were wrong**, and 2 previously-resolved slots
-regressed to 0 (wrong early bindings poisoning vtable anchors). The
+matched truth and **14 were wrong** (binding decisions), and 2
+previously-resolved slots regressed to 0 (wrong early bindings poisoning
+vtable anchors). At slot level the C run added 18 right words and 8
+newly-wrong words, zeroed 2 previously-correct words and replaced 2
+other previously-correct words with wrong nonzero words. The
 prototype's 3/3 was a biased-subset artifact: it only evaluated values
 already in the unresolved set, while the C fallback also fires for
 already-resolved values (where it overrides correct later mechanisms) and
@@ -351,66 +354,105 @@ compiler emits). Files: `mf_proto.py`, `mf_proto_A.json`,
 ### Implemented: vtable-anchor LIS repair + wild-outlier gate
 
 The `unordered` class (44 A / 6 B) was, on inspection, almost always a
-single bad anchor in a 35–161 anchor run: one duplicate dst slot (a src
-value appearing twice) or one reversed anchor, with the rest perfectly
-ordered (e.g. IOMikeyBusFamily: 105 anchors, exactly one duplicate at
-432:435/433:435). `match_vtable` now keeps the **longest strictly
-increasing subsequence** of anchor dst positions instead of rejecting the
-whole run; the gap check, extrapolation cap (≤ 8), and cross-run agreement
-check are unchanged. A second guard: a dropped anchor whose (dst − src)
-offset differs from its nearest kept anchor's offset by more than 8 slots
-is a wild outlier (genuine reordering signal or badly wrong binding, not a
-near miss) and the run is refused instead. Measured discriminator:
-correct repairs drop anchors with offset deviation ≤ 3; the wrong ones had
-deviation 22 (EmbeddedAudio src 363 → dst 342, offset −21 against a +1
-regime).
+single bad anchor in a run with tens to low-hundreds of anchors: one
+duplicate dst slot (a src value appearing twice) or one reversed anchor,
+with the rest perfectly ordered (e.g. IOMikeyBusFamily: 105 anchors,
+exactly one duplicate at 432:435/433:435). In the final gated runs the LIS
+fired on runs with 10–121 anchors present (A) and 10–35 (B).
+`match_vtable` now keeps the **longest strictly increasing subsequence**
+of anchor dst positions instead of rejecting the whole run; the gap check,
+extrapolation cap (≤ 8), and cross-run agreement check are unchanged. A
+second guard: a dropped anchor whose (dst − src) offset differs from its
+nearest kept anchor's offset by more than 8 slots is a wild outlier
+(genuine reordering signal or badly wrong binding, not a near miss) and
+the run is refused instead. The gate is a heuristic, not a discriminator:
+it removed 8 of the 9 wrong ungated answers at the cost of 2 correct
+ones, and a passing ungated pair dropped an anchor with deviation 272
+yet still gave a correct candidate — offset deviation does not separate
+good from bad repairs (the earlier "≤ 3 vs 22" discriminator claim was
+wrong and is withdrawn).
 
 ### Results — before / after (this session)
 
 | Verification | Before (2026-12-31 baseline) | After (LIS + gate) | Change |
 |---|---|---|---|
-| A — 13 targets | 105 unique / 178 lines | **78 unique / 97 lines** | −27 unique, −81 lines; 28 values resolved, 1 wrong-answer removed (see below) |
-| A, N112-relevant only | 53 unique | **47 unique** | −6 |
+| A — 13 targets | 105 unique / 178 lines | **74 unique / 93 lines** | −31 unique, −85 lines; 31 values resolved vs baseline (a15: 28 resolved + 1 wrong-answer removed; this fix: 5 more resolved, 1 abstained — see below) |
+| A, excl. CS42L71Audio-only values | 53 unique | **47 unique** | −6 |
+| A, N112-relevant (any N112 consumer) | 30 unique | **24 unique** | −6 |
 | B — N112, 10 targets | 30 unique / 46 lines | **24 unique / 37 lines** | −6 unique, −9 lines; 6 values resolved, 0 regressions |
 
-Phase 2: A `299 deferred, 202 resolved, 97 still unresolved` (was 121/178);
-B `60 deferred, 23 resolved, 37 still unresolved` (was 14/46).
-`verify-a15` sha256 `136643a1f01f78af3d73a57207ec90407838bfc3d18c56843f585705ef700125`,
-`verify-b14` sha256 `2a4c168648dec7406d541496ab96217e6725e143fdf18277d16cb8c7d2b947f2`.
-Clean mode still refuses output: exit 1, no file written (re-checked
-2027-01-01).
+"Excl. CS42L71Audio-only" counts values with at least one consumer
+outside AppleCS42L71Audio. "N112-relevant" counts values with at least
+one consumer in the N112 target list (`tools/kc-tool/targets-n112.txt`):
+30 → 24. First-consumer attribution is order-dependent (28–29 → 22–23
+depending on ordering) and is not used.
 
-Slot-level verification against the prebuilt (KASLR-slot identity):
-B — 9 newly resolved slots, **9 correct / 0 wrong / 0 regressed**.
-A — 82 newly resolved slots, **81 correct / 1 wrong / 1 regressed-to-zero**.
-The 1 wrong slot is `AppleCS42L71Audio scratch+3728` (src
+Phase 2: A `299 deferred, 206 resolved, 93 still unresolved` (a15:
+202/97; baseline 121/178); B `60 deferred, 23 resolved, 37 still
+unresolved` (was 14/46).
+`verify-a16` sha256 `1303d50cb9e984a640cdf422536e85e072160fab8d58bc1766be93996eb3d860`,
+`verify-b15` sha256 `2a4c168648dec7406d541496ab96217e6725e143fdf18277d16cb8c7d2b947f2`
+(byte-identical to `verify-b14`).
+Clean mode still refuses output: exit 1, no file written (re-checked
+2027-01-01; a16: `Phase 2 left 93 fixups unresolved`).
+
+Slot-level verification against the prebuilt (KASLR-slot identity;
+`truth_v2_A.json` / `truth_v2_B.json` were generated against the baseline
+outputs `verify-a8` / `verify-b7`, so these totals are baseline→final
+deltas; per-slot table saved in `build/scratch/slot_delta_a16_b14.json`):
+B — 9 newly resolved slots, **9 correct / 0 wrong / 0 regressed**
+(`verify-b7` → `verify-b14`; `verify-b15` is byte-identical to
+`verify-b14`).
+A — 86 newly resolved slots vs baseline, **86 correct / 0 wrong /
+0 regressed** (`verify-a8` → `verify-a16`, after the corroboration fix
+below). Before that fix (`verify-a15`) the delta was 81 correct /
+1 wrong / 1 regressed-to-zero.
+The 1 wrong slot in a15 was `AppleCS42L71Audio scratch+3728` (src
 `0xfffffff005e06528`, ARMIISAudio): kctool `0xfffffff005bb1098`
-(IOAudio2Family) vs prebuilt `0xfffffff005d5e348` (ARMIISAudio) — a
-duplicate-anchor edge case: the dropped duplicate sat before the target,
-so the interpolation is off by one slot, and the gate's offset-deviation
-check (deviation 1) cannot see it. It is confined to CS42L71Audio
-(iPhone 7-only, not an N112 target); the B run is unaffected. The 1
-regressed-to-zero slot is `0xfffffff005e06ed8`, whose old answer
-(`0xfffffff0078009d8`, owner None) was itself wrong against truth
-(`0xfffffff005d54c2c`, AppleARMIISAudio) — a wrong answer removed, not a
-regression in correctness. Without the gate, the LIS gave 83 correct / 9
-wrong in A; the gate removed 8 of the 9 wrong at the cost of 2 correct
-slots.
+(IOAudio2Family) vs prebuilt `0xfffffff005d5e348` (ARMIISAudio). The
+earlier "one-slot interpolation error" explanation was wrong: a trace
+shows the duplicate anchor compromises the competing alignment, and the
+accepted answer came from a different destination run whose expected word
+is absent — it is not a one-slot shift. Fix (this commit): `match_vtable`
+now abstains when the only surviving candidate lands in a different
+dependency than the source value (corroboration check, stage 5
+`nocorroboration`); scratch+3728 is 0 (unresolved) in `verify-a16`, and a
+regression test (`build/scratch/check_scratch3728.py`) requires it to be
+the prebuilt word or 0. Abstaining also unblocked 5 values that a15 left
+unresolved — `0xfffffff005e06ed8` (scratch+4032, now the correct
+`0xfffffff005d54c2c`), `0xfffffff005e07798`, `0xfffffff006137c88`,
+`0xfffffff00613896c`, `0xfffffff006138da4` — all 5 correct against the
+prebuilt, so the a15 "1 regressed-to-zero" is recovered and 4 more values
+resolve. The wrong binding was confined to CS42L71Audio (iPhone 7-only,
+not an N112 target); the B run is unaffected. Without the gate, the LIS
+gave 83 correct / 9 wrong in A; the gate removed 8 of the 9 wrong at the
+cost of 2 correct slots.
 
 Resolved by the LIS in B (6 values): `0xfffffff005c34110`,
 `0xfffffff005eaa858`, `0xfffffff005eaaa04`, `0xfffffff005eaaa3c`,
 `0xfffffff006d37778`, `0xfffffff006dccc60` (IOAccessoryManager ×4,
-AppleIISController ×2). The `unordered` stage is now 0 in both runs.
+AppleIISController ×2). Five have explicit vtable-binding messages; for
+`0xfffffff006dccc60` the log records a private binding, so describe the
+six as run-level gains. The `unordered` stage is 0 in the ungated A14
+run and in both B runs, but **13 in the final gated A15 run** — the gate
+refuses those runs at stage 3 (see the table below).
 
-### What remains (after LIS + gate)
+### What remains (after LIS + gate + corroboration fix)
 
-| Class (vtfail stage) | A (68) | B (24) | Note |
+The table below describes the final GATED run (`verify-a15` /
+`verify-b14`; the corroboration fix changes A only by the +3728
+abstention and the 5 unblocked values, A 78 → 74). An earlier version of
+this table mistakenly showed the UNGATED A14 counts (68 values, unordered
+0, range 5); the gated A table has unordered 13 and range 2.
+
+| Class (vtfail stage) | A (78) | B (24) | Note |
 |---|---|---|---|
-| norun (0) | 29 | 18 | Value in no src vt_run; vtable alignment cannot help. Mostly code pointers failing `match_function` on ambiguity (16/24 in B) or data pointers. The contextual disambiguation (check each anchoring candidate's BL/ADRP targets against the bindings cache) is the identified next mechanism — not yet prototyped. |
-| fewanchors (1) | 9 | 3 | Only 1 value has 2 anchors (`0xfffffff006cd2518`, AppleARMPlatform); the rest have 0. `min_anchors=2` can help at most 1 value; not attempted (v3 stage measured it same-as-3). |
+| norun (0) | 29 | 18 | Value in no src vt_run; vtable alignment cannot help. Mostly code pointers failing `match_function` on ambiguity (16/24 in B, counting the repeated window as ambiguity) or data pointers. The contextual disambiguation (check each anchoring candidate's BL/ADRP targets against the bindings cache) is the identified next mechanism — not yet prototyped. |
+| fewanchors (1) | 9 | 3 | Only 1 value is recorded with 2 anchors (`0xfffffff006cd2518`, AppleARMPlatform); the rest are recorded with 0 — but the diagnostic retains only the first example per stage, so a firm upper bound on what a lower threshold could achieve is not established. `min_anchors=2` is not attempted (v3 stage measured it same-as-3). |
+| unordered (3) | 13 | 0 | All 13 are AppleCS42L71Audio values the gate refuses (dropped anchor offset deviation > 8). 10 were omitted from the earlier table (they are the gate's refusals, not ungated resolutions); 3 more changed from `range` to `unordered` in the gated run (ending `5e25fac`, `5e25c98`, `5e25928`). |
 | gap (4) | 7 | 0 | Bracketed but anchor gaps differ. The v6 global interpolation got 5 wrong; a stricter variant is untested. |
 | conflict (5) | 16 | 3 | Multiple (src run, dst run) pairs disagree. Grew 12 → 16 in A because LIS-unblocked runs now reach this stage. |
-| extrap (4) / range (5) / zeroslot (5) | 1 / 5 / 1 | 0 | — |
+| extrap (4) / range (5) / zeroslot (5) | 1 / 2 / 1 | 0 | Range fell 5 → 2 in the gated run (3 values moved to `unordered`, above). |
 
 Also still open from §3/§6: the `0xfffffff007ad65b8` `match_code` ADRP
 mapping bug (1 value, both xrefs present); the 3 missing kexts (§4);
@@ -420,23 +462,36 @@ unsigned im4p (§5).
 
 - Modified: `tools/kc-tool/kctool.c` — `KCTOOL_DEBUG_VTFAIL` failure-stage
   tracking + `vtunord-fix` logging, vtable-anchor LIS repair with the
-  wild-outlier gate (offset deviation > 8 refuses the run). The
-  `KCTOOL_DEBUG_MF` diagnostics and the `mf2:` fallback code are gone
-  (fallback reverted). Builds clean with `-Werror`.
-- Outputs: `build/scratch/verify-a15`, `verify-b14` (see SHAs above); logs
-  `runA15.log`, `runB14.log`, `runA15.err`, `runB14.err`; unresolved lists
-  `unres_A15.json`, `unres_B15.json`; failure tables `vtfail_A14.json`,
-  `vtfail_B14.json` (note: `vtfail_A14.json`/`vtfail_B14.json` were written
-  from the `runA14vt.log`/`runB13vt.log` runs, same binary as a15/b14).
+  wild-outlier gate (offset deviation > 8 refuses the run), and the
+  corroboration check (a candidate must land in the same dependency as
+  the source value; stage 5 `nocorroboration`). The `mf2:` fallback code
+  is gone (fallback reverted); the original `KCTOOL_DEBUG_MF` diagnostics
+  in `match_function` (kctool.c L658/L676) remain — they predate this
+  session. Builds clean with `-Werror`.
+- Outputs: `build/scratch/verify-a16`, `verify-b15` (see SHAs above); logs
+  `runA16.log`, `runB15.log`, `runA16.err`, `runB15.err`; unresolved lists
+  `unres_A16.json` (74), `unres_B15.json` (24); failure tables
+  `vtfail_A14.json`,
+  `vtfail_B14.json` (note: `vtfail_A14.json` was written from the
+  `runA14vt.log` run, which used the UNGATED LIS binary — `verify-a14` ==
+  `verify-a13`, SHA `8603f667…` — not the final gated binary;
+  `vtfail_B14.json` was written from `runB13vt.log`, and `verify-b13` ==
+  `verify-b14`, so B is unaffected).
 - Prototypes and oracle: `build/scratch/truth_v2.py`,
   `truth_v2_A.json`, `truth_v2_B.json`, `mf_proto.py`, `mf_proto_A.json`,
   `mf_proto_B.json`, `order_proto.py`, `rankwin_proto.py`,
   `vtfail_summary.json`, `runA9vtfail.log`, `runB8vtfail.log`,
-  `runA12vt.log`, `runB11vt.log`, `segmaps.pkl`.
+  `runA12vt.log`, `runB11vt.log`, `segmaps.pkl`,
+  `check_scratch3728.py` (regression test: scratch+3728 must be the
+  prebuilt word or 0), `slot_delta_a16_b14.json` (per-slot
+  baseline→final delta, A 86 correct / 0 wrong, B 9 correct / 0 wrong).
 - Intermediate outputs kept for comparison: `verify-a8`/`verify-b7`
   (baseline re-verification), `verify-a9`/`verify-b8` (VTFAIL build, same
   as baseline), `verify-a10`/`verify-b9` (reverted mf fallback — A10
   contains its 14 wrong answers, kept as evidence of the failure mode),
   `verify-a13`/`verify-b12` (ungated LIS — A13 contains its 9 wrong
-  slots), `verify-a14`/`verify-b13` (same binary as a15/b14, VTFAIL run).
+  slots), `verify-a14` (ungated LIS + VTFAIL run; SHA `8603f667…`,
+  identical to `verify-a13`) / `verify-b13` (same binary as b14, VTFAIL
+  run), `verify-a15`/`verify-b14` (gated LIS, pre-corroboration-fix),
+  `verify-a16`/`verify-b15` (gated LIS + corroboration fix).
 - Committed locally (see git log); nothing pushed.

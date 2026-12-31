@@ -530,6 +530,16 @@ static struct dependency *dependency_for(uint64_t value) {
     }
     return NULL;
 }
+/* Same lookup in the destination kernel's image[1]. Used by the
+ * match_vtable corroboration check (2027-01-01 review): a candidate must
+ * land in the same dependency as the source value. */
+static struct dependency *dependency_for_dst(uint64_t value) {
+    for(unsigned i=0;i<dependency_count;i++)for(int j=0;j<dependencies[i].image[1].nseg;j++) {
+        struct seg_info *s=&dependencies[i].image[1].segs[j];
+        if(value>=s->vmaddr && value-s->vmaddr<s->filesize)return &dependencies[i];
+    }
+    return NULL;
+}
 static struct { uint64_t src,dst; } bindings[4096];
 static unsigned nbindings;
 /* Vtable alignment only runs in phase 2, when the bindings cache is
@@ -1032,7 +1042,8 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
     bool have = false, conflict = false;
     /* Failure diagnostics (KCTOOL_DEBUG_VTFAIL=1): track the furthest stage
      * reached, so unresolved values can be classified without guessing:
-     * 0 norun, 1 fewanchors, 2 nodst, 3 unordered, 4 gap/extrap, 5 conflict/range. */
+     * 0 norun, 1 fewanchors, 2 nodst, 3 unordered, 4 gap/extrap,
+     * 5 conflict/range/zeroslot/nocorroboration. */
     int fail_stage = 0;
     const char *fail_why = "norun";
     unsigned fail_nanchors = 0, fail_npresent = 0;
@@ -1077,14 +1088,19 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
              * bad anchor used to veto the whole run (2026-12-29: duplicate
              * dst positions were then a genuine ambiguity, and 20 of the
              * 90 resolved values in A had come from such runs). But the
-             * runs here carry 35-161 anchors with at most a few outliers
-             * (one duplicate dst slot from a src value appearing twice,
-             * one reversed anchor from a wrong binding or a coincidental
-             * second occurrence in the dst run). Keep the longest
-             * strictly increasing subsequence and drop the rest: the
-             * interpolation below still requires the surviving anchors
-             * to bracket the target with identical gaps, so a dropped
-             * anchor cannot smuggle in a wrong answer. */
+             * runs here carry tens to low-hundreds of anchors with at most
+             * a few outliers (one duplicate dst slot from a src value
+             * appearing twice, one reversed anchor from a wrong binding or
+             * a coincidental second occurrence in the dst run) — in the
+             * final gated runs the LIS fired on runs with 10-121 anchors
+             * present (A) and 10-35 (B). Keep the longest strictly
+             * increasing subsequence and drop the rest. Note the
+             * interpolation below does NOT always bracket the target:
+             * one-sided extrapolation (up to 8 slots) is allowed, and a
+             * dropped anchor can compromise the competing alignment, so
+             * a dropped anchor on its own does not guarantee the surviving
+             * answer is right — the corroboration check below is the
+             * guard for that case. */
             unsigned *lis_len = malloc(npresent * sizeof(unsigned));
             int *lis_prev = malloc(npresent * sizeof(int));
             unsigned lis_best = 0; int lis_end = -1;
@@ -1106,7 +1122,12 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                  * is not a bad anchor to drop but a genuine reordering
                  * signal — or a badly wrong binding — and interpolating
                  * past it produced wrong answers (9 slots in A, all
-                 * CS42L71Audio scratch). Refuse the run instead. */
+                 * CS42L71Audio scratch). Refuse the run instead. This
+                 * gate is a heuristic, not a discriminator: it removed 8
+                 * of the 9 wrong ungated answers at the cost of 2 correct
+                 * ones, and a passing ungated pair dropped an anchor with
+                 * deviation 272 yet still gave a correct candidate — offset
+                 * deviation does not separate good from bad repairs. */
                 bool *in_lis = calloc(npresent, sizeof(bool));
                 for (int cur = lis_end; cur >= 0; cur = lis_prev[cur]) in_lis[cur] = true;
                 bool wild = false;
@@ -1191,6 +1212,17 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
             uint64_t c = as_value ? dr->slots[di2] : dr->vmaddr + (uint64_t)di2 * 8;
             if (!c) {
                 if (fail_stage < 5) { fail_stage = 5; fail_why = "zeroslot"; }
+                continue;
+            }
+            /* Corroboration (2027-01-01 review): the candidate must land in
+             * the same dependency as the source value. A true translation
+             * stays in the same kext; the +3728 wrong binding
+             * (0xfffffff005bb1098, IOAudio2Family) passed every earlier
+             * check while pointing into a different kext than the source
+             * pointer (AppleARMIISAudio). A candidate without that
+             * corroboration is not a translation — abstain. */
+            if (dependency_for_dst(c) != dep) {
+                if (fail_stage < 5) { fail_stage = 5; fail_why = "nocorroboration"; }
                 continue;
             }
             if (!have) { cand = c; have = true; }
