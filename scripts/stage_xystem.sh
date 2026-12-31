@@ -17,6 +17,9 @@
 #   - Turdus Pongo.bin、jbinit ramdisk.dmg / binpack.dmg (2026-12-19 ビルド済み)
 #   - DeviceTree v4、prebuilt kernelcache (圧縮 IM4P)、復号済み LLB、
 #     N112 用 jetsam plist、抽出済み dyld (参照用)
+#   - 署名済み thermalmonitord (18 用。`build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`。
+#     未署名の patched バイナリは stock 署名が 5 ワードのパッチで無効化されて
+#     いるため、ステージングするのは署名済みのもののみ)
 #
 # 揃っていないもの (台帳の missing 欄に記録。実機工程の前に別途用意が必要):
 #   - sep_racer バイナリ
@@ -58,6 +61,9 @@ KC_PREBUILT="$PROJ/refs/iphone-7-7p-ios-18/artifacts/kernelcache.im4p"
 LLB_DEC="$PROJ/build/llb/LLB.n112.dec.bin"
 JETSAM="$PROJ/build/rootfs/n112-jetsam/com.apple.jetsamproperties.N112.plist"
 DYLD_EXTRACTED="$PROJ/build/rootfs/extracted/dyld/dyld"
+# 署名済み thermalmonitord (18 用。N112AP -> CASE パッチ済み、18 stock の
+# 29 entitlements 付き ad hoc 署名済み。docs/15-files-report.md §4 項番 5 参照)
+TM_SIGNED="$PROJ/build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed"
 
 # 期待ハッシュ (DT v4 は docs/dt-add-port.md 記載値。prebuilt は
 # docs/prebuilt-kernelcache-evaluation.md L25 記載値)
@@ -66,6 +72,9 @@ KC_PREBUILT_SHA="fe1e40896f1d7ed2de730927a4b8b26dddc3838aa2fecca5b68fe9f897745fc
 # prebuilt 展開物の SHA-256 (docs/prebuilt-kernelcache-evaluation.md L26)。
 # 台帳の notes 欄に記録する (展開物自体はステージしない)。
 KC_PREBUILT_DEC_SHA="dd4a97d811324d9ac65122cb52e310d58d85ec08474d05590d2275e876b16f07"
+# 署名済み thermalmonitord (18 用。docs/15-files-report.md §4 項番 5 / §5 記載値。
+# 未署名の patched (cf1b896f…) ではなく署名済み (84b943f2…) を照合する)
+TM_SIGNED_SHA="84b943f202b8b20eef054f217977785e7e10b0e1efe98e625a3c026b24a7f234"
 
 echo "== ステージング先: $STAGE"
 
@@ -112,6 +121,7 @@ check_file "$KC_PREBUILT"  20000000   "prebuilt kernelcache (圧縮 IM4P)"
 check_file "$LLB_DEC"       500000     "復号済み LLB"
 check_file "$JETSAM"        40000      "N112 用 jetsam plist"
 check_file "$DYLD_EXTRACTED" 900000    "抽出済み dyld (参照用)"
+check_file "$TM_SIGNED"     700000     "署名済み thermalmonitord (18 用)"
 
 # --- 2b. 既知ハッシュの照合 (DT v4・prebuilt kernelcache) ---
 # check_sha: ファイルの SHA-256 が期待値と一致することを確認する。
@@ -127,6 +137,7 @@ check_sha() {
 }
 check_sha "$DT_V4" "$DT_V4_SHA" "DeviceTree v4"
 check_sha "$KC_PREBUILT" "$KC_PREBUILT_SHA" "prebuilt kernelcache (圧縮 IM4P)"
+check_sha "$TM_SIGNED" "$TM_SIGNED_SHA" "署名済み thermalmonitord (18 用)"
 
 # --- 3. ステージング領域の作り直し (生成物のみ。入力は触らない) ---
 rm -rf "$STAGE"
@@ -165,6 +176,9 @@ cp "$KC_PREBUILT" "$STAGE/rootfs/kernelcache.im4p"
 cp "$LLB_DEC" "$STAGE/rootfs/LLB.n112.dec.bin"
 cp "$JETSAM" "$STAGE/rootfs/com.apple.jetsamproperties.N112.plist"
 cp "$DYLD_EXTRACTED" "$STAGE/rootfs/dyld-extracted"
+# 署名済み thermalmonitord。B-5 で /mnt8/usr/libexec/thermalmonitord へ置く
+# (ドナーの stock を上書きする。未署名の patched は使わない)。
+cp "$TM_SIGNED" "$STAGE/rootfs/thermalmonitord.18-n112-patched-signed"
 # openra1n のペイロード一式も同梱する (DFU からの Pongo 起動に必要)
 cp -r "$PROJ/build/tools/openra1n/payloads" "$STAGE/tools/payloads"
 echo "OK: 小さい部品をコピー"

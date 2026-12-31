@@ -31,6 +31,9 @@
 #   - Turdus Pongo.bin、jbinit ramdisk.dmg / binpack.dmg (2026-12-19 ビルド済み)
 #   - DeviceTree v3-17、kc17 decompressed、sep-firmware、復号済み LLB、
 #     N112 用 jetsam plist、17 rootfs から抽出した dyld (参照用)
+#   - 署名済み thermalmonitord (17 用。`build/17/thermalmonitord.17-n112-patched-signed`。
+#     未署名の patched バイナリは stock 署名が 5 ワードのパッチで無効化されて
+#     いるため、ステージングするのは署名済みのもののみ)
 #
 # 揃っていないもの (台帳の missing 欄に記録。実機工程の前に別途用意が必要):
 #   - sep_racer バイナリ
@@ -66,6 +69,9 @@ JBINIT_BINPACK="$PROJ/build/tools/jbinit/binpack.dmg"
 LLB_DEC="$PROJ/build/llb/LLB.n112.dec.bin"
 JETSAM="$PROJ/build/rootfs/n112-jetsam/com.apple.jetsamproperties.N112.plist"
 DYLD_17="$PROJ/build/17/rootfs17-extracted/dyld/dyld"
+# 署名済み thermalmonitord (17 用。N112AP -> J171 case パッチ済み、17 stock の
+# 28 entitlements 付き ad hoc 署名済み。docs/15-files-report.md §3.8 参照)
+TM_SIGNED="$PROJ/build/17/thermalmonitord.17-n112-patched-signed"
 # SSH (上流の Wi-Fi SSH。docs/xystem-build-runbook.md §3.7):
 #   - 鍵は初回実行時に生成し artifacts/ に保管する (上流 run.tool L401-404
 #     と同じ。秘密鍵はホスト側のみで、デバイスへは送らないしコミットしない。
@@ -83,6 +89,9 @@ KEY_PRIV="$PROJ/artifacts/portssh_key"
 DT_V3_17_SHA="7a591703f656462f5828cfbf69b30583195a9b91d4f5bc223cea3746198767b5"
 ROOTFS_SHA_EXPECTED="68a60552dfcf889aed23c6d89177f9f2f8a2530004d25d25c85ecf5b33fbfc47"
 SEP_FW_SHA="7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5"
+# 署名済み thermalmonitord (17 用。docs/15-files-report.md §3.8 / §5 記載値。
+# 未署名の patched (8c49b1ce…) ではなく署名済み (0bad83ef…) を照合する)
+TM_SIGNED_SHA="0bad83ef616f59cc0c6a500ee0ddc36307762cb99110be42644be4daea337007"
 
 echo "== 17 用ステージング先: $STAGE"
 
@@ -130,6 +139,7 @@ check_file "$JBINIT_BINPACK" 3000000   "jbinit binpack.dmg"
 check_file "$LLB_DEC"       500000     "復号済み LLB"
 check_file "$JETSAM"        40000      "N112 用 jetsam plist"
 check_file "$DYLD_17"       900000     "17 rootfs から抽出した dyld (参照用)"
+check_file "$TM_SIGNED"     600000     "署名済み thermalmonitord (17 用)"
 
 # --- 2b. 既知ハッシュの照合 (DT・rootfs・sep-firmware) ---
 # check_sha: ファイルの SHA-256 が期待値と一致することを確認する。
@@ -145,6 +155,7 @@ check_sha() {
 }
 check_sha "$DT_V3_17" "$DT_V3_17_SHA" "DeviceTree v3-17"
 check_sha "$SEP_FW" "$SEP_FW_SHA" "sep-firmware.j171.RELEASE.im4p"
+check_sha "$TM_SIGNED" "$TM_SIGNED_SHA" "署名済み thermalmonitord (17 用)"
 # rootfs は 6GB のためハッシュ計算に時間がかかる。後段 (§6) で一度だけ計算し、
 # そこで期待値と照合する (ここでは重複計算を避ける)。
 
@@ -184,6 +195,9 @@ cp "$SEP_FW" "$STAGE/rootfs/sep-firmware.j171.RELEASE.im4p"
 cp "$LLB_DEC" "$STAGE/rootfs/LLB.n112.dec.bin"
 cp "$JETSAM" "$STAGE/rootfs/com.apple.jetsamproperties.N112.plist"
 cp "$DYLD_17" "$STAGE/rootfs/dyld-extracted"
+# 署名済み thermalmonitord。B-5 で /mnt8/usr/libexec/thermalmonitord へ置く
+# (ドナーの stock を上書きする。未署名の patched は使わない)。
+cp "$TM_SIGNED" "$STAGE/rootfs/thermalmonitord.17-n112-patched-signed"
 # openra1n のペイロード一式も同梱する (DFU からの Pongo 起動に必要)
 cp -r "$PROJ/build/tools/openra1n/payloads" "$STAGE/tools/payloads"
 echo "OK: 小さい部品をコピー"

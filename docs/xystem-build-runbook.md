@@ -74,7 +74,13 @@ bash scripts/stage_xystem.sh
    `BUILD_INFO.json` に記録される。ダミーの *ファイル* が apticket のみ
    であることと、フラグの降格範囲が全形式警告であることは別々の事実）。
 5. 小さい部品（KPF / openra1n / iBootPatch2 / Pongo.bin / jbinit ramdisk.dmg・binpack.dmg /
-   DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld / openra1n payloads）をコピーする。
+   DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld / openra1n payloads /
+   署名済み thermalmonitord）をコピーする。thermalmonitord は
+   `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`
+   （SHA-256 `84b943f2…`、18 stock の 29 entitlements 付き ad hoc 署名済み。
+   `docs/15-files-report.md` §4 項番 5）を `rootfs/thermalmonitord.18-n112-patched-signed`
+   としてステージする。未署名の patched バイナリは stock 署名が 5 ワードの
+   パッチで無効化されているため、ステージングしないこと。
 6. rootfs dmg（6.8GB）はコピーせず SHA-256 を計算して台帳に記録する。
 7. `build/staging/xystem/MANIFEST.json` を生成する
    （staged ファイルの size/sha256、参照ファイル、missing 一覧）。
@@ -82,7 +88,8 @@ bash scripts/stage_xystem.sh
 生成物（2026-12-18 実行済み）：
 - `build/staging/xystem/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem/tools/` — KPF / openra1n / iBootPatch2 / payloads
-- `build/staging/xystem/rootfs/` — DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld
+- `build/staging/xystem/rootfs/` — DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld /
+  署名済み thermalmonitord (`thermalmonitord.18-n112-patched-signed`)
 - `build/staging/xystem/MANIFEST.json` — 台帳（missing 一覧を含む）
 - `build/staging/xystem/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
 
@@ -122,6 +129,14 @@ bash scripts/stage_xystem_17.sh
 - sep-firmware.j171.RELEASE.im4p は 17 では抽出済みのためステージに含めた
   (18 では missing だった)。1,360,382 B、
   SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`。
+- 署名済み thermalmonitord (17 用) をステージに含めた
+  (`build/17/thermalmonitord.17-n112-patched-signed`、687,056 B、
+  SHA-256 `0bad83ef616f59cc0c6a500ee0ddc36307762cb99110be42644be4daea337007`、
+  17 stock の 28 entitlements 付き ad hoc 署名済み。
+  `docs/15-files-report.md` §3.8)。`rootfs/thermalmonitord.17-n112-patched-signed`
+  としてコピーし、SHA-256 を照合する。未署名の patched バイナリは
+  stock 署名が 1 ワードのパッチで無効化されているため、ステージングしないこと。
+  B-5 で `/mnt8/usr/libexec/thermalmonitord` へ置く。
 - dyld は 17 rootfs から抽出したもの (`build/17/rootfs17-extracted/dyld/dyld`、
   937,056 B、Mach-O arm64、`"cryptex1/current"` 文字列あり)。18 の dyld は使わない。
 - 17 rootfs dmg (`build/17/root17.dmg`、5,999,951,872 B、
@@ -136,12 +151,17 @@ bash scripts/stage_xystem_17.sh
 - `build/staging/xystem17/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem17/tools/` — KPF / openra1n / iBootPatch2 / payloads
 - `build/staging/xystem17/rootfs/` — DT v3-17 / kc17 decompressed / sep-firmware /
-  復号済み LLB / N112 jetsam plist / 17 dyld
-- `build/staging/xystem17/MANIFEST.json` — 台帳（staged 30 件、referenced 1 件、
+  復号済み LLB / N112 jetsam plist / 17 dyld /
+  署名済み thermalmonitord (`thermalmonitord.17-n112-patched-signed`)
+- `build/staging/xystem17/MANIFEST.json` — 台帳（staged 34 件、referenced 1 件、
   missing 6 件：sep_racer、apticket 実物、LLB.img4、devicetred.img4、kernelcachd、EVA.img4）
 - `build/staging/xystem17/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
 
-検証結果：staged 30/30 件を size+SHA-256 で再照合し一致。DT・kc17・sep-firmware・
+検証結果：staged 30/30 件を size+SHA-256 で再照合し一致（2026-12-30 実行分）。
+その後、SSH 部品の追加（2026-12-31、§3.7。staged 30→33）と
+署名済み thermalmonitord の追加（2027-01-01 再ステージ。staged 33→34）があり、
+2027-01-01 の再ステージ後に staged 34/34 件を size+SHA-256 で再照合し一致。
+DT・kc17・sep-firmware・
 rootfs のハッシュは `docs/17-port-prep.md` 記載値と一致
 （kc17 の SHA-256 は同書に未記載のため MANIFEST の notes 欄に記録）。
 Cryptex 器のレイアウトは `docs/cryptex-design.md` §4.1 通り
@@ -191,18 +211,28 @@ bash scripts/stage_xystem.sh
   実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
 - sep-firmware.j171.RELEASE.im4p は 18 では未抽出のため引き続き missing。
 
+2027-01-01 に署名済み thermalmonitord をステージに追加した（§3.5 と同じく
+`docs/15-files-report.md` §4 項番 5 の完成品）。`rootfs/thermalmonitord.18-n112-patched-signed`
+としてコピーし、SHA-256（`84b943f2…`）を照合する。未署名の patched バイナリは
+stock 署名が 5 ワードのパッチで無効化されているため、ステージングしないこと。
+B-5 で `/mnt8/usr/libexec/thermalmonitord` へ置く。
+
 生成物（2026-12-31 実行済み、検証ログ `logs/stage_xystem18-verify.log`、
 実行ログ `logs/stage_xystem18-run.log`）：
 - `build/staging/xystem/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem/tools/` — KPF / openra1n / iBootPatch2 / payloads
 - `build/staging/xystem/rootfs/` — DT v4 / prebuilt kernelcache (圧縮 IM4P) /
-  復号済み LLB / N112 jetsam plist / 抽出済み dyld
-- `build/staging/xystem/MANIFEST.json` — 台帳（staged 29 件、referenced 1 件、
+  復号済み LLB / N112 jetsam plist / 抽出済み dyld /
+  署名済み thermalmonitord (`thermalmonitord.18-n112-patched-signed`)
+- `build/staging/xystem/MANIFEST.json` — 台帳（staged 30 件、referenced 1 件、
   missing 7 件：sep_racer、apticket 実物、LLB.img4、devicetred.img4、kernelcachd、EVA.img4、
   sep-firmware.j171.RELEASE.im4p）
 - `build/staging/xystem/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
 
-検証結果：staged 29/29 件を size+SHA-256 で再照合し一致。DT v4・prebuilt kernelcache
+検証結果：staged 29/29 件を size+SHA-256 で再照合し一致（2026-12-31 実行分）。
+その後、署名済み thermalmonitord の追加（2027-01-01 再ステージ。staged 29→30）が
+あり、2027-01-01 の再ステージ後に staged 30/30 件を size+SHA-256 で再照合し一致。
+DT v4・prebuilt kernelcache
 （圧縮 IM4P）・rootfs（6,845,104,128 B、SHA-256
 `8b8ec97e80acdfb3693c44e871a40c86f10e183817ea1bb1feb99ec72d04e163`、再計算で照合）の
 ハッシュは文書記載値と一致。Cryptex 器のレイアウトは `docs/cryptex-design.md` §4.1 通り
@@ -410,6 +440,20 @@ ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld
 # 6. N112 用 jetsam plist を配置する
 #    ステージングの com.apple.jetsamproperties.N112.plist を
 #    /mnt8/System/Library/LaunchDaemons/ へ置く。
+
+# 7. 署名済み thermalmonitord を配置する
+#    ステージングの署名済みバイナリを /mnt8/usr/libexec/thermalmonitord へ置き、
+#    ドナーの stock を上書きする（上流 run.tool L1229–1236 の thermalmonitord
+#    工程に相当するが、上流は実機側でパッチ＋再署名するのに対し、こちらは
+#    VM 内でパッチ＋署名済みの完成品を置く）。
+#    17 トラック: build/staging/xystem17/rootfs/thermalmonitord.17-n112-patched-signed
+#      (SHA-256 0bad83ef…、17 stock の 28 entitlements 付き。N112AP は J171 case へ)
+#    18 トラック: build/staging/xystem/rootfs/thermalmonitord.18-n112-patched-signed
+#      (SHA-256 84b943f2…、18 stock の 29 entitlements 付き。N112AP は CASE へ)
+#    転送後、SHA-256 を MANIFEST.json と照合する。未署名の patched バイナリは
+#    stock 署名がパッチで無効化されているため置かないこと。ドナーの stock のまま
+#    にすると N112AP は DEFAULT (CommonProduct) へ行き、N112 用の熱制御にならない。
+#    実機での熱挙動は未検証。
 ```
 
 ### B-6. Preboot 内のブート部品配置
