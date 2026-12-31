@@ -122,7 +122,7 @@
 
 | # | ブロッカー | 内容 | 解消方法 |
 |---|---|---|---|
-| B1 | 17.7 sep-firmware 2 本が VM 内に無い | `data/sep/` は空。`sep-firmware.j121`／`sep-firmware.j171` の im4p が無いため、鍵・オフセットの検証すら開始できない | `run.tool` L124／L133 の Apple CDN URL から HTTP Range による部分取得で im4p だけを取る（IPSW 全体を落とす必要はない。`pzb` は macOS バイナリのため Linux での手段は別途要確認。代替として IPSW 全体を落として `unzip` で取り出す方法もある） |
+| B1 | 17.7 sep-firmware のうち j121 1 本が VM 内に無い（2027-01-01 更新） | ~~`data/sep/` は空。`sep-firmware.j121`／`sep-firmware.j171` の im4p が無いため、鍵・オフセットの検証すら開始できない~~ → j171 17.7 は `build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p` に存在（17-port-prep §9-5、1,360,382 B）。j171 **18.7.12** も 2027-01-01 に抽出済み（`build/18/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`、1,432,670 B、§7）。残る不足は **j121 17.7 のみ**。カスタム sepOS（j121 ベース）の検証にだけ必要で、stock j171 sepOS の試行には不要 | `run.tool` L124／L133 の Apple CDN URL から HTTP Range による部分取得で im4p だけを取る（IPSW 全体を落とす必要はない。`pzb` は macOS バイナリのため Linux での手段は別途要確認。代替として IPSW 全体を落として `unzip` で取り出す方法もある）。18.7.12 j171 の抽出は `build/scratch/extract_sep18.py` が先例になる |
 | B2 | `img4` ツールが無い | 復号・再ラップに必須。`ipsw img4` には `-R` 相当の差し替え機能が無く代替不可（ヘルプで確認済み）。img4lib のサブモジュールは未初期化で空 | img4lib のソース取得・ビルド |
 | B3 | Linux 版 `lzvn` が無い | 同梱バイナリは Mach-O（macOS 専用）。ソースはあるが macOS 専用ビルドスクリプト | lzfse 1.0 ソースを取得し、`lzvn.c` を Linux 用にビルドする |
 | B4 | スクリプトが Linux でそのまま動かない箇所がある | BSD 式の `stat -f %z`（2 箇所）が GNU stat では動かない。zsh 自体は VM にあるため全面移植は不要 | `stat -f %z` を `stat -c %s` に置き換える（本タスクではコピー・実行が禁止だったため未実施） |
@@ -132,7 +132,54 @@
 | B8 | stock sepOS の N112 適合性は実機のみ | mesa 不在環境で j171 sepOS が初期化を完走するかは公開情報に先例なし（`sep-cpu-report.md` §3）。sep_racer v1.0.4 と 18.7.12 j171 sepOS の組み合わせも未検証（`sep-flag-investigation.md` §8.2 R3） | フェーズ D-11 の実機試験で決着。VM 内では決着しない |
 | B9 | SEP 永続データの前方移行は実機のみ | 15 世代 N112 の SEP 永続データを 17／18 世代 sepOS が読み継げるか、直接の先例ゼロ（`sep-flag-investigation.md` §7・§8.2 R4、`sep-cpu-report.md` §2）。SEP がブートしても起動後の鍵アクセスが壊れる可能性がある | フェーズ D の実機試験で SEP ブート可否と起動後の鍵アクセス可否を分けて記録する。VM 内では決着しない |
 
-## 7. 出典
+## 7. 18.7.12 sep-firmware の抽出（2027-01-01）
+
+17.7 版の先例（`docs/17-port-prep.md` §9-5）と同方法で、iPad 7 18.7.12 IPSW から
+stock j171 sepOS を抽出した。VM-only、実機作業なし。
+
+- **出力**: `build/18/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`
+  （17.7 版の `build/17/Firmware/all_flash/` と対称の配置。`build/*` は gitignore 対象のため
+  ファイル自体はコミットされず、パス＋サイズ＋SHA-256 をここに記録する）
+- **サイズ**: 1,432,670 B（展開後）
+- **SHA-256**: `f26444be32bf80a6f4ebeb86e0ae8fc577503a4486cb30491e8d7ecc0aae83d8`
+- **取得方法**: IPSW 全量（7,891,278,721 B）は落とさず、`scripts/ipsw_partial.py` の
+  `extract()` による HTTP Range 部分取得。中央ディレクトリは既存の
+  `build/rootfs/dl/all_entries.json`（2026-11-30 取得）を使用。
+  取得したのは圧縮データ 1,433,110 B のみ。対象エントリ
+  `Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（method 8 deflate、usize 1,432,670、
+  lhofs 7,864,503,829）。
+  IPSW URL: `https://updates.cdn-apple.com/2026WinterFCS/97c69315-c496-45a3-9112-dca545d5188f/iPad_10.2_18.7.12_22H390_Restore.ipsw`
+  （`refs/iphone-7-7p-ios-18/run.tool` L119、`docs/stageA-rootfs-report.md` L25）。
+  抽出スクリプト: `build/scratch/extract_sep18.py`。詳細ログ: `build/18/logs/extract-sep18.log`。
+- **検証**（すべて実ファイルで確認）:
+  - 展開後サイズが usize（1,432,670）と一致
+  - CRC-32 が一致（Local File Header 値 `add3d43b` ＝ `zlib.crc32` 展開結果 `add3d43b`）
+  - 先頭バイト `30 83 15 dc 59 16 04 49 4d 34 50 ...`（DER SEQUENCE `0x30` 始まり、`IM4P` FourCC。
+    17.7 版と同じ構造。17.7 版は `30 83 14 c1 f9 ...`）
+  - `tools/ipsw-tool/ipsw img4 im4p info` でパース可：Tag `IM4P`、Type `sepi`、Encrypted `true`、
+    Data 1,432,416 B、Keybags 2 件（`[0] PRODUCTION`、`[1] DEVELOPMENT`）。
+    暗号化済み KBAG の hex 値は本書には転記しない（§0 の方針通り）。
+- **17.7 版との比較**（17.7: `build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`、
+  1,360,382 B、SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`）:
+
+  | 項目 | 17.7 (21H16) | 18.7.12 (22H390) | 差 |
+  |---|---|---|---|
+  | ファイルサイズ | 1,360,382 B | 1,432,670 B | +72,288 B |
+  | ペイロード Data | 1,360,128 B | 1,432,416 B | +72,288 B |
+  | IM4P ラッパー overhead | 254 B | 254 B | 同じ |
+  | Version フィールド末尾 | `...0400d08000` | `...0400cf8000` | 末尾のみ異なる |
+  | Keybags | PRODUCTION + DEVELOPMENT（2 件） | 同じ（2 件） | 同じ |
+
+  ファイルサイズの差はペイロードの差と完全に一致し、ラッパー構造は同一。
+  ペイロード自体は暗号化済みのため、内容の差分（sepOS バージョン差）は
+  復号なしには確認できない。復号には DST 鍵と `img4` が要る（フェーズ C-7、ブロッカー B2）。
+- **位置づけ**: §0・§4 の第1候補である stock j171 sepOS（18.7.12）の実物が
+  VM 内に揃った。ただし SEP ブート可否は依然として実機のみ（B8）。
+  なお §6 B1 の「17.7 sep-firmware 2 本が無い」は、この抽出により
+  j171 17.7 は既に `build/17/` に存在し、j171 18.7.12 も本節で揃ったため、
+  残る不足は j121 17.7 の 1 本のみとなった（B1 の行も更新済み）。
+
+## 8. 出典
 
 - `refs/iphone-7-7p-ios-18/tools/build_custom_sep.sh`（全行読解。実行・コピーなし）
 - `refs/iphone-7-7p-ios-18/run.tool` L66（`SEP=stock`）、L124・L133（17.7 IPSW の Apple CDN URL）、L342–350（`zip_get`＝HTTP Range 部分取得）、L455（j171 sep-firmware の取得・リネーム）、L456–459（j121 sep-firmware の取得・カスタム sepOS ビルド呼び出し）
