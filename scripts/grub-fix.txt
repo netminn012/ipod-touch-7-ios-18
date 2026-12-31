@@ -1,0 +1,34 @@
+#!/bin/bash
+# GRUB recovery for the Ubuntu SD install (2026-12-31).
+# The installer failed at grub-install: the 32MB Ventoy ESP (VTOYEFI)
+# was preserved, not formatted, and ran out of space (ENOSPC on mmx64.efi).
+# This script clears Ventoy's EFI files and installs GRUB manually.
+# Run on the live USB session. Aborts unless /dev/sda2 is labelled VTOYEFI.
+set -e
+
+# --- safety check: /dev/sda must be the SD card ---
+LABEL=$(lsblk -no LABEL /dev/sda2 2>/dev/null || true)
+if [ "$LABEL" != "VTOYEFI" ]; then
+  echo "ABORT: /dev/sda2 is not VTOYEFI (got: '$LABEL'). Check lsblk first."
+  exit 1
+fi
+echo "OK: /dev/sda is the SD card (sda2 = VTOYEFI). Continuing."
+
+sudo mount /dev/sda1 /mnt
+sudo mount /dev/sda2 /mnt/boot/efi
+echo "--- ESP contents before cleanup ---"
+ls /mnt/boot/efi/EFI
+df -h /mnt/boot/efi
+sudo rm -rf /mnt/boot/efi/EFI
+sudo mount --bind /dev /mnt/dev
+sudo mount --bind /proc /mnt/proc
+sudo mount --bind /sys /mnt/sys
+sudo mount --bind /run /mnt/run
+sudo mount --bind /sys/firmware/efi/efivars /mnt/sys/firmware/efi/efivars
+sudo chroot /mnt /bin/bash <<'EOF'
+set -e
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu
+update-grub
+EOF
+sudo umount -R /mnt
+echo "Done. Reboot and select Ubuntu from the boot menu."
