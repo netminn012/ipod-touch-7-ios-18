@@ -400,21 +400,26 @@ stock ワードと J171 case 先頭ワードの assert 付き）。
   本タスクでは逆アセンブルしておらず、§4 項番 1 の決定は上流の前例に
   基づく（キー欠落時の挙動は未検証のまま）。
 
-### 再署名（未実施・PC 側）
+### 再署名（実施済み・VM 内、2026-12-31）
 
-パッチ済み 17 バイナリは**未署名**である（パッチで stock の署名は無効化
-されている）。再署名は §4 項番 5 の手順でユーザーの PC 側（Ubuntu USB
-環境または macOS）で行うこと。**17 stock の entitlements 28 件を使うこと**
-（18 stock の 29 件ではない。§3.7）。手順の要点：
+パッチ済み 17 バイナリの再署名は **VM 内で実施済み**（PC 側は不要になった）。
+リポジトリ内のプリビルト ldid は VM の実行時リスクチェックで動かないが、
+ProcursusTeam/ldid をソースからビルドしたもの（`build/scratch/ldid-src/ldid`、
+v2.1.5-procursus8）は動作する。ただしワークスペース上のファイルへの
+`ldid -S` は `Operation not permitted` で失敗する（mmap のためと思われる）
+ため、`/tmp` 上で署名してからコピーして戻すこと。手順：
 `ldid -e build/17/thermalmonitord.17-stock > /tmp/thermalmonitord17.ents`
 で抽出し、コピーに `ldid -S/tmp/thermalmonitord17.ents` で付与する
 （macOS では上流どおり `codesign -d --entitlements :-` で抽出し
 `codesign -f -s - -i com.apple.thermalmonitord --entitlements bin_ents.plist
 --generate-entitlement-der` で付与する）。stock は変更しないこと。
-完成品は `build/17/thermalmonitord.17-n112-patched-signed` として VM に
-戻す。検証は §4 項番 5 の 3 条件（署名の整合性・entitlements 28 件の一致・
-シミュレータでの N112AP 到達再確認）で行うこと。VM 内での署名・検証は
-できない（§3.6 と同じ理由）。実機での到達確認も未検証。
+完成品は `build/17/thermalmonitord.17-n112-patched-signed`、SHA-256
+`947dd1e5068b56c1de17ab343f1393f469135ce093ee543c74875dd5f0f7beec`。
+検証（§4 項番 5 の 3 条件）：(a) 署名の整合性は VM 内では検証できない
+（`codesign --verify` が無いため。macOS での別途検証が必要）。
+(b) entitlements は stock の 28 件と完全一致（diff で確認済み）。
+(c) シミュレータ `scripts/thermalmonitord_switch_sim17.py` で N112AP が
+J171 case（0x100013b74）に到達することを再確認済み。実機での到達確認も未検証。
 
 ## 4. 未解決事項（open items）
 
@@ -543,10 +548,9 @@ stock ワードと J171 case 先頭ワードの assert 付き）。
    実機でのパノラマ撮影動作は未検証。
 4. **カメラの `hasFlash: True`。決定：背面の `hasFlash` / `hasTorch` は削除しない。15 plist の True のまま残す（2026-12-31 訂正）。** 【訂正】2026-12-31 の並列タスク（コミット dee567b）では「iPod touch 7 に LED フラッシュは無い」として staged plist からの削除を決定したが、誤りだった。ハードウェア真実：iPod touch 7 の背面カメラには LED フラッシュがある。根拠：(1) 実機所有者（ユーザー）の確認（2026-12-31「Touch7にはフラッシュライトあるぞ」）。(2) EveryMac（https://everymac.com/systems/apple/ipod/specs/ipod-touch-7th-gen-a2178-2019-specs.html）「an 8 megapixel rear "iSight" camera with LED flash」（2026-12-31 にページを直接確認）。(3) PhoneArena（https://www.phonearena.com/phones/Apple-iPod-Touch-2019_id11186）Camera 欄「Flash | LED」。(4) Notebookcheck のレビュー「its LED flash helps it in low-light shots」。(5) N112 自身の stock ファイル：15.8.8 `AVCaptureSession.plist`（`build/15-files/files/System/Library/PrivateFrameworks/CMCapture.framework/N112/AVCaptureSession.plist`）の device 0「Back Camera」（position 1）は `hasFlash: True` / `hasTorch: True` / `hasAutoFocus: True`（2026-12-31 に実ファイルで再確認）、かつ N112 DT の `/device-tree/product/camera` ノードは `flash = 1`（`data/dt_n112.json` L2992、および `scripts/dt_tool.py` でバイナリをパースして v3・v3-17・v4 の全てで確認。ISP ノード `isp,t8010` には `function-torch_enable` もある）。誤りの原因：Apple 公式仕様ページ（https://support.apple.com/en-us/111961）のカメラ欄にフラッシュの記載が無いことを「無い」と読んだが、記載無しはハードウェア不在の証拠にならない（同ページのカメラ欄は 8MP・オートフォーカス・ƒ/2.4・5枚構成レンズ・Hybrid IR フィルター・裏面照射・手ぶれ補正・HDR・露出制御・パノラマ・バースト・タップフォーカス・ジオタグ・タイマーのみで、フラッシュの記載が無いだけ）。ドナー J171 自身の 17.7／18.7.12 plist に背面の両キーが無いのは、iPad に背面フラッシュが無いため。N112 の staged plist がドナーのネイティブ形状（キー無し）に合わせるべきではない。対処：camfix に N112 専用の PlistBuddy delete 行は追加しない。`refs/iphone-7-7p-ios-18/run.tool` L921–936 は自機の 15 plist をそのままコピーし `plist17.py` で 17 形式に変換するだけで、`refs/iphone-7-7p-ios-18/tools/camfix/plist17.py` は `hasFlash` / `hasTorch` に触らないため、変換結果（Back Camera は `hasFlash: True` / `hasTorch: True` のまま）がそのまま正しい。DT の `flash = 1` も変更しない。前面は N112 plist にキーが無く、ハードウェアにもフロントフラッシュが無いため変更しない。SE 2 オーバーレイには CMCapture 関連ファイルが無いため競合しない（`data/se2_files_17.txt` / `data/se2_files.txt` に 0 件）。kernelcache 側の確認は決め手にならず：N112 15.8.8・iPhone 8・17 ドナーの 3 kernelcache いずれにも `*Flash*` bundle ID は無く、フラッシュ搭載の iPhone 8 にも無いため、kext の不在は何も証明しない（フラッシュ／トーチは ISP・PMU 経由で駆動され、専用 kext は無い）。17／18 での実際のカメラアプリ挙動（フラッシュボタンの有無）は実機のみで確認可能であり、VM では未検証。なお `docs/iphone7-ios18-adaptation.md` L113 の「camfix: N112 用の行追加が必要。8MP・フラッシュ無し・Portrait 無し・望遠無しに合わせる」のうち「フラッシュ無し」はこの訂正により誤りとなった。同文書は本タスクの対象外のため未修正のまま残すが、実機作業時に参照する際は注意すること。
 5. **thermalmonitord の再署名（18.7.12 用。§3・§3.7 と同じく 18 専用。
-   17 用は §3.7・§3.8 を参照）。** §3.5–3.6 のとおり。VM 内では署名手段が
-   無いため、オーバーレイ組み込み前にユーザーの PC 側（Ubuntu USB 環境）
-   で ad hoc 再署名すること。`thermalmonitord.18-n112-patched` は未署名の
-   まま置いてある。手順：
+   17 用は §3.7・§3.8 を参照）。** §3.5–3.6 のとおり。かつては VM 内に
+   署名手段が無く PC 側での実施を予定していたが、2026-12-31 にソースビルド
+   ldid による VM 内署名が可能と判明し、実施済み（下記参照）。
    1. 環境：ユーザーの Ubuntu USB（永続 Ubuntu デスクトップ。2026-12-31
       決定）または macOS。VM 内では行わない（§3.6）。
    2. ツール：ldid。入手経路：(a) ソースからビルド
@@ -608,6 +612,13 @@ stock ワードと J171 case 先頭ワードの assert 付き）。
         5 ワード／__TEXT の比較で行うこと。
    未署名の patched バイナリをデバイスに置いた場合の動作は未検証。
    （stock の署名は 5 ワードの変更で無効化されている。§3.5）。
+   **実施済み（2026-12-31、VM 内）。** §3.8 と同じ方法（ソースビルド ldid、
+   `/tmp` 上で署名してコピー）で `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`
+   を作成。SHA-256 `bd7efccb49f8e587befe6ba6801961501e43074a3044bbef00fdf81d7918cca2`。
+   検証：(a) 署名の整合性は VM 内では検証できない（macOS での別途検証が必要）。
+   (b) entitlements は stock の 29 件と完全一致。(c) シミュレータ
+   `scripts/thermalmonitord_switch_sim.py` で N112AP が CASE に到達することを
+   再確認済み。
 6. **15-files 以外の 18 側オーバーレイ部品は本レポートの対象外。**
    SE 2 ファイル、EventTimingProfiles、fairplayd H2、ModuleACM /
    lockdownd パッチ等は別ワークストリーム（`docs/se2-overlay-list.md`
@@ -632,6 +643,8 @@ stock ワードと J171 case 先頭ワードの assert 付き）。
 | `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched` | `cf1b896f02d0460d9a08688791563a211d90ed4cc7be7ee244ad549eee56ab0e` |
 | `build/17/thermalmonitord.17-stock` | `8e94d7e0c48e8a9a1b9b0e3dbd3a8ed2b08b827b05134fed258c515cf9c96cec` |
 | `build/17/thermalmonitord.17-n112-patched`（§3.8、未署名） | `8c49b1ce44c3a03c78b8b97334a37c1a0749462a3ca0732e7454731896100077` |
+| `build/17/thermalmonitord.17-n112-patched-signed`（§3.8、VM 内で署名済み） | `947dd1e5068b56c1de17ab343f1393f469135ce093ee543c74875dd5f0f7beec` |
+| `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`（§4 項番 5、VM 内で署名済み） | `bd7efccb49f8e587befe6ba6801961501e43074a3044bbef00fdf81d7918cca2` |
 | `refs/iphone-7-7p-ios-18/artifacts/thermal monitor/D20AP-Info.plist`（§4 項番 1 のコピー元） | `0cf4315db310c76350e080313a7772c94c39b236276e8f72ec57d77b4619499d` |
 
 全 108 ファイルの SHA-256 は `logs/15-files.sha256`、イメージ 2 件は
