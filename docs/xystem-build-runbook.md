@@ -392,8 +392,8 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
 | 状態 | 復旧方法 |
 |---|---|
 | Xystem 構築前 | 何も壊れていない。SSHRD で dump した blob 等の成果物はホストに残る |
-| Xystem 構築後、18 起動前 | SSHRD から Xystem ボリュームを削除し、Preboot の cryptex1/currend を除去、kernelcache.bak を戻すことで 15 に復帰 |
-| 18 起動に失敗した場合 | SSHRD に戻り、Preboot・Xystem の状態を確認。kernelcache.bak を戻せば 15 が起動する（テザード不要に戻る） |
+| Xystem 構築後、17/18 起動前 | SSHRD から Xystem ボリュームを削除し、Preboot の cryptex1/currend を除去、kernelcache.bak を戻すことで 15 に復帰 |
+| 17/18 起動に失敗した場合 | SSHRD に戻り、Preboot・Xystem の状態を確認。kernelcache.bak を戻せば 15 が起動する（テザード不要に戻る） |
 
 **絶対に実行しないこと：** 18 構築後に「すべてのコンテンツと設定を消去」を実行しない
 （iPad 6 の既知の制限が N112 でも同様に発生する見込み。ブートループになる）。
@@ -432,3 +432,51 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
 - `docs/pongo-evaluation-report.md`（Pongo.bin の評価とブロッカー）
 - `docs/jetsam-n112-report.md`（N112 用 jetsam plist）
 - asdfugil/ipad6-ipados18 README（ローカル clone を精読）：全工程の一次ソース
+
+## Codex overall review (2026-12-31, ChatGPT Business trial, gpt-6.1-terra)
+
+- 実施: 2026-12-31、モデル `gpt-6.1-terra`（Codex CLI 0.180.0、`/usr/bin/codex`、
+  sandbox danger-full-access、Web 検証あり）。費用 $0（トライアル枠）。全文：
+  `~/workspace/ipod18-review-codex-17-overall.md`。プロンプト：
+  `logs/ds17-review-prompt-overall.md`。ランナー：
+  `scripts/cx17-review-run-overall.py`。
+- 結論：**NEEDS FIXES**。4 問への回答：(1) 17-first は妥当（ドナー kernel・SEP・
+  SE 2 リソースを 21H16 に統一でき、18 直行よりバージョン間の不確定要素を
+  減らせる）。(2) stage-1 SSH ブートの準備は不足（kc17・DT・Cryptex の静的
+  準備は進んでいるが、実機用成果物 6 件が未完成。SSH 到達経路と成功判定が
+  未確立）。(3) 最弱リンクは iOS 15 ベースからの Data・Preboot 移行と復旧設計。
+  (4) 現状のまま書き込みを伴う実機フェーズには進むべきではない（バックアップ・
+  現状確認などの非破壊調査に限定）。
+- 検証済みの指摘（Muse が実ファイルと突き合わせて確認）:
+  1. [critical] **ロールバック計画が B-7 の変更範囲を網羅していない。**
+     B-7 は `/private/var/staged_system_apps` の削除・移動、`nvram
+     p1-fakefs-rootdev` の設定、`orig-fs` スナップショットの作成を行うが、
+     §6 のロールバック表は Xystem ボリューム削除・Preboot の
+     cryptex1/currend 除去・kernelcache.bak 復帰のみで、B-7 の復旧と Data
+     分割後の行が無い。iPhone 7 README の RD17 分割は one-time であることも
+     確認（`refs/iphone-7-7p-ios-18/README.md` L44）。
+  2. [critical] **stage-1 の SSH 到達性が未確立。** 本書の SSH は SSHRD
+     ramdisk（フェーズ B）またはベース 15（B-7 の palera1n 内蔵 SSH）への
+     接続であり、移植先 17 への SSH サービス・接続経路・認証・失敗時のログ
+     取得方法が文書化されていない。Wi-Fi についても chip manager の存在
+     までしか確認できていない（`docs/17-port-prep.md` §2.1「WiFi 経由 SSH
+     の可否はデバイスのみで確認可能」）。
+  3. [major] **--allow-dummy の適用範囲。**
+     `scripts/build_cryptex_container.py` L94–110 は trustcache／root-hash／
+     im4m の形式警告をすべて `--allow-dummy` で警告に降格する（apticket
+     限定ではない）。MANIFEST の missing 6 件（sep_racer、apticket 実物、
+     LLB.img4、devicetred.img4、kernelcachd、EVA.img4）は実ファイルで確認。
+     kc17 は decompressed ファイルのままステージされており、kernelcachd
+     （IM4M 包み）は missing。
+  4. [major] **手順と進捗の同期ずれ。** §6 ロールバック表と L374–376 は
+     17 トラックでも「18 起動」「18 を scratch からセットアップ可能」のまま
+     （本ノートに伴い表の「18 起動」を「17/18 起動」に修正済み）。
+     `docs/17-port-prep.md` §4.1／§5 の「未実施」「次タスク」は完了済みの
+     記述のままだった（同書の note に伴い修正済み）。
+- Fixes to apply: (1) ロールバック表に B-7 の復旧手順
+  （staged_system_apps の復旧、nvram 変数の除去、orig-fs スナップショット
+  の扱い）と Data 分割後の行を追加する。(2) 17 側の SSH 到達計画
+  （サービス、接続経路、認証、失敗時のログ取得、Wi-Fi 不成立時の起動段階
+  識別）を本書または NEXT_STEPS に明文化する。(3) `--allow-dummy` を
+  apticket に限定するか、実機投入前に全成果物の形式・由来・ハッシュを
+  独立検証するゲートを設ける。

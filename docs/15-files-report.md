@@ -460,3 +460,89 @@ UDIF 展開ツールは `tools/dmg-extract/`（`tools/dmg-extract/main.go`、
   the list.
 - Fixes to apply: correct the two size wordings (L33, L40) and explain the
   "52 パス" figure (or correct it to 49).
+
+## Codex review (2026-12-31, ChatGPT Business trial, gpt-6.1-terra)
+
+- 実施: 2026-12-31、モデル `gpt-6.1-terra`（Codex CLI 0.180.0、`/usr/bin/codex`、
+  ChatGPT ログイン、sandbox danger-full-access、Web 検証あり）。費用 $0
+  （トライアル枠）。2 単位：15files-d1（§3.6＋§4 項番 1〜2）、15files-d2
+  （§4 項番 3〜5）。全文：`~/workspace/ipod18-review-codex-17-15files-d1.md`、
+  `~/workspace/ipod18-review-codex-17-15files-d2.md`。プロンプト：
+  `logs/ds17-review-prompt-15files-d1.md`、`logs/ds17-review-prompt-15files-d2.md`。
+  ランナー：`scripts/cx17-review-run-15files.py`。
+- 判定：両単位とも **NEEDS FIXES**。
+- 検証済みの指摘（Muse が実ファイルと突き合わせて確認）:
+  1. [critical, d1-1/d2-1] **entitlements 不要は誤り。** stock
+     `thermalmonitord.18-stock` には 29 件の entitlements があり
+     （`com.apple.private.smcsensor.user-access` を含む。Muse がコード署名
+     superblob から抽出して数えた）、上流 `run.tool` L1229–1237 は stock
+     から entitlements を抽出して再署名時に付与している
+     （`codesign -d --entitlements :-` → `codesign -f -s - -i $id
+     --entitlements bin_ents.plist`）。素の `ldid -S` は entitlements
+     無しで署名するため、stock の 29 件が失われる。項番 5 手順 3 の
+     「entitlements は不要」は誤り。
+  2. [major, d1-2] **UPO fallback 10000 の根拠の混同。** `run.tool`
+     L1113–1133 は D20/D21 plist をコピーした上で 15 の UPO 値があれば
+     `batteryParams:-1` を上書きし、無ければ D20 テーブルのまま
+     （fallback 10000）にする。fallback 10000 は D20 テーブルの -1
+     エントリに由来する。N112 自身の plist には `batteryParams` キーが
+     無く（本書 §4 項番 1）、ステージングに ThermalMonitor plist はまだ
+     無いため、「`N112AP-Info.plist` は抽出時のまま（`batteryParams`
+     キー無し）とし、Battery Health 表示は fallback 動作とする」は根拠が
+     無い。D20 テーブルを `N112AP-Info.plist` としてコピーする（上流の
+     方法）か、キー欠落時の挙動を未検証とすべき。
+  3. [major, d1-3/d2-3] **署名の検証条件が不十分。** `ldid -e` は署名
+     blob 内の entitlements を出力する機能で（`tools/ldid/ldid.cpp`
+     L3941–3946）、署名の有効性を検証しない。`LC_CODE_SIGNATURE` は
+     パッチで無効化された stock 署名にも存在する（§3.5）。よって
+     「`LC_CODE_SIGNATURE` の存在を確認」だけでは再署名成功を判定
+     できない。署名の整合性、entitlements の一致、5 ワードのバイト一致を
+     独立した合格条件にすべき。
+  4. [major, d1-4/d2-2] **18 用成果物の 17 トラックへの適用範囲。** §3
+     の解析対象・パッチ済みバイナリ・シミュレータ
+     （`scripts/thermalmonitord_switch_sim.py`、既定ファイルは
+     `thermalmonitord.18-n112-patched`、START `0x100011960`）はすべて
+     18.7.12 用。17.7 用 thermalmonitord の解析・パッチは存在しない。
+     項番 5・§3 は 18 専用と明記し、17 用は別途評価が必要。
+     `docs/17-port-prep.md` §7 の「15-files はバージョン非依存で流用」は
+     thermalmonitord バイナリには当てはまらない（全体評価の指摘 4 と同一）。
+  5. [major, d1-5] Wi-Fi 配置の断定が強い → **反証された**（下記参照）。
+- 反証された指摘：
+  - d1-5 の「逆アセンブルの各アドレス、実行時のファイル名生成、SHA 検証
+    迂回は未検証」: Muse が capstone 5.0.7 で 17 dext バイナリを独立に
+    逆アセンブルし、すべて確認した。証拠ログ
+    `build/17/logs/dext17-disasm-verify.log`。
+    `driverKitProcessPlatformConfig` 入口 `0x1000e5e0c`、
+    `0x1000e0e0c`–`0x1000e0e44` でボード名＋`"-PlatformConfig.plist"`
+    接尾辞（文字列 `0x10023b2a6`）からファイル名を構築し
+    `setPropertyHelper(this, "PlatformConfigFileName", …)` を呼ぶこと
+    （`"PlatformConfigFileName"` 文字列 `0x10023b2bc`）、
+    `0x1000e588c` で `"wlan.factory"` 文字列（`0x100232a7d`）の
+    ポインタを計算してブート引数パースを呼ぶこと、
+    `0x1000e6148`–`0x1000e618c` の失敗パスで
+    `"Failed to load PlatformConfig.plist: '%s'"`（文字列
+    `0x10023bfbe`）をログして false を返すこと。ruddera/baccus の
+    ハードコード無しも確認。よって「必須」「追加は不要」の記述はコードに
+    裏付けられており、変更しない。実機での Wi-Fi bring-up は未検証
+    （本書に既に記載あり）。
+- 確認された正しい点（レビューによる。Muse が再確認）:
+  - ACT 3 ファイルの SHA-256 は記載値 `315071d4…` と一致
+    （`build/scratch/act/{15,17,18}/firebreak-Configuration.plist`）。
+  - 背面 LED フラッシュ：EveryMac／PhoneArena／Notebookcheck の 3 媒体で
+    搭載を確認。N112 stock plist の Back Camera は `hasFlash: True`／
+    `hasTorch: True`、DT は `flash = 1`（`data/dt_n112.json` L2992）。
+    訂正後の保持判断は正しい。
+  - J171 17.7：Muse が `build/17/root17.dmg` から
+    `AVCaptureSession.plist` を再抽出して確認。Back Camera は両キー無し、
+    Front Camera は `hasFlash: True` のみ（Retina Flash）、`hasTorch`
+    無し。レビューの「背面の両キー不在」は正しい。
+  - §3.5–3.6 の参照整合性：§3.5 の「コード署名はパッチで無効化」、
+    §3.6 の「VM 内で再署名未完了・PC 側で作業」は整合している。
+- Fixes to apply: (1) 項番 5 手順 3 の「entitlements は不要」を撤回し、
+  stock から entitlements を抽出して `ldid -S<ents.plist>` で付与する手順に
+  修正する（`ldid -e` で stock から抽出可能）。(2) 項番 1 の fallback
+  10000 の記述を修正し、D20 テーブルを `N112AP-Info.plist` としてコピー
+  する方針か、キー欠落時の挙動は未検証と明記する。(3) 項番 5 手順 5 の
+  検証条件を分割する（署名の整合性／entitlements の一致／5 ワードの
+  バイト一致を独立項目に）。(4) §3・項番 5 に「18.7.12 専用」と明記し、
+  17 用の thermalmonitord 評価を別途行う。

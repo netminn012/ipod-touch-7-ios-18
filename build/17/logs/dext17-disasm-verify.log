@@ -1,0 +1,19 @@
+17 dext disassembly verification (2026-12-31, independent check with capstone 5.0.7)
+Binary: build/17/rootfs17-extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+__TEXT va=0x100000000 fileoff=0. All VAs below are file VAs.
+- 0x1000e5e0c: function entry (sub sp,sp,#0xa0 + stp saves) = driverKitProcessPlatformConfig
+  (name string "driverKitProcessPlatformConfig" at 0x10023bf55, used by [dk] log format strings).
+- 0x1000e0e0c-0x1000e0e44: board-name (x22) + "-PlatformConfig.plist" suffix
+  (string at 0x10023b2a6, 22 bytes incl NUL) concatenated into sp+0x30 buffer,
+  then setPropertyHelper(this, "PlatformConfigFileName", buf) — "PlatformConfigFileName"
+  string at 0x10023b2bc (adrp+add at 0x1000e0e20-0x1000e0e24). No ruddera/baccus hardcode.
+- 0x1000e588c: add x0,x0,#0xa7d computes exactly the "wlan.factory" string VA
+  (0x100232a7d) for a boot-arg parse call (x1=out ptr, w2=4) = IOParseBootArgNumber.
+  Same function (0x1000e5848) is the canSkipVerification callee (called from 0x1000e5e60).
+- 0x1000e6148-0x1000e618c: failure path logs "Failed to load PlatformConfig.plist: '%s'\n"
+  (string at 0x10023bfbe, computed by adrp+add at 0x1000e6164-0x1000e6168) then
+  mov w24,#0 at 0x1000e618c = return false.
+- "PlatformConfig/iOS/" string at 0x10023bf25 (1 occurrence).
+- "fileValidationPlatformConfigSHA_array" (1), "canSkipVerification" (2) strings present.
+Conclusion: docs/15-files-report.md item 2 disassembly account is corroborated in full.
+Runtime behavior on device remains unverified (as the doc already states).

@@ -151,11 +151,11 @@
   - serial-device は v3-17 に存在しない（dt_add17 が追加しない。dt_add18 の役割）。情報として記録し、失敗ではない。
 - 18 トラックの v3（138,212 B、207 ノード）/ v4（138,252 B、207 ノード）とは別物。v3-17 は 17 専用（dt_add17 + e-apfs）。
 
-### 4.1 Xystem 再ステージ（未実施）
+### 4.1 Xystem 再ステージ（完了 2026-12-30）
 
-- 18 用の `scripts/stage_xystem.sh` L44 は DT v2 をハードコードしている。17 用のステージングでは DT 入力を v3-17 に、kernelcache 入力を kc17 展開ファイル（`build/scratch/kc17.im4p.decompressed`）に変更する必要がある。**未実施。次タスク。**
+- 18 用の `scripts/stage_xystem.sh` L44 は DT v2 をハードコードしている。17 用のステージングでは DT 入力を v3-17 に、kernelcache 入力を kc17 展開ファイル（`build/scratch/kc17.im4p.decompressed`）に変更する必要がある。**完了（2026-12-30〜31、commit 5b469bb）。**
 
-## 5. SE 2 オーバーレイ 17 用のスコープ確認（作り直しは次タスク）
+## 5. SE 2 オーバーレイ 17 用のスコープ確認（作り直し完了 2026-12-31）
 
 - SE 2（iPhone12,8、D79AP）の 17.x について:
   - **17.x の最新フル IPSW は iOS 17.7 (21H16)**（2024-09-16）。根拠: https://applesn.info/device/ios/iphone/iphone-se-2nd-generation/ の IPSW 一覧（17.7 `21H16` の次は 17.6.1 で、17.7.1/17.7.2 の IPSW 行は無い）。
@@ -221,3 +221,39 @@
     3. [minor] §9-5 の sepOS 使用前提に SEP ロード可否の記録が無い → **§6 に既に記録あり**。§6 は「SEP コア（keybag/passcode）の起動可否と、mesa 不在での sepOS init 完了可否はデバイスのみで確認可能（未検証）」としている。§9-5 から §6 への相互参照を 1 行追加した。
     4. [minor] §7 の数値（108 ファイル/10 グループ、run.tool L57、commit 7038696、A 105/B 30、§9-5 の SHA）がレビューで未検証 → **レビュー側の制約**。SHA-256 `7ee0fbc8…` とサイズ 1,360,382 B は Muse が実ファイルで再確認し一致。その他の数値も既存の検証済み記録（15-files レポート、rd17 調査、コミット 7038696）と一致。変更なし。
   - 正しいと確認された点（レビューによる）: §8 の表頭解釈、§10 の 06:12 記述、RD17 の run.tool 引用意図、§9-7 の禁止事項、ドナー 17.7 (21H16)。
+
+## Codex overall review (2026-12-31, ChatGPT Business trial, gpt-6.1-terra)
+
+- 実施: 2026-12-31、モデル `gpt-6.1-terra`（Codex CLI 0.180.0、`/usr/bin/codex`、
+  sandbox danger-full-access、Web 検証あり）。費用 $0（トライアル枠）。全文：
+  `~/workspace/ipod18-review-codex-17-overall.md`。プロンプト：
+  `logs/ds17-review-prompt-overall.md`。ランナー：
+  `scripts/cx17-review-run-overall.py`。
+- 結論：**NEEDS FIXES**。4 問への回答：(1) 17-first は妥当。(2) stage-1 準備は
+  不足。(3) 最弱リンクは 15 からの Data・Preboot 移行と復旧設計。(4) 書き込みを
+  伴う実機フェーズには現状で進むべきではない。詳細は
+  `docs/xystem-build-runbook.md` の同名 note を参照。
+- 検証済みの指摘（本書に関係するもの。Muse が実ファイルと突き合わせて確認）:
+  1. [major] **15-files の OS 非依存という判断が誤り。** §7 の「15-files
+     はバージョン非依存で流用」は、thermalmonitord のパッチ済みバイナリには
+     当てはまらない。§3 の解析・パッチ・シミュレータはすべて 18.7.12 用
+     （`docs/15-files-report.md` の Codex review note 参照）で、17.7 用の
+     解析は存在しない。15-files を機種固有データと OS 依存成果物に再分類し、
+     17 用 thermalmonitord の適合性と権限要件（entitlements 29 件の保持）を
+     別途評価する必要がある。
+  2. [major] **手順と進捗の同期ずれ。** §4.1「Xystem 再ステージ（未実施）」
+     と §5「作り直しは次タスク」は、両方とも完了済みだった（再ステージ
+     commit 5b469bb、2026-12-30〜31。SE 2 リスト
+     `docs/se2-overlay-list-17.md`、`data/se2_files_17.txt` 906 行、commit
+     926b084）。本ノートに伴い両見出しを完了表記に修正した。
+- 正しいと確認された点（レビューによる。Muse が再確認）:
+  - ドナー 227 件と kc17 243 件は別の測定対象
+    （`build/17/logs/kernelcache17-kexts.log` L1：227、
+    `build/17/logs/kc17-kexts.log` L1：243）。
+  - kc17 ステージ済み実体の SHA-256 は台帳記載値と再計算で一致
+    （`affbcdd7…`、`build/staging/xystem17/MANIFEST.json` notes 欄）。
+  - SE 2 用リストは実ファイルで 906 行を確認（`data/se2_files_17.txt`）。
+  - iPad 7 の iPadOS 17.7 は 21H16（IPSW SHA-256 は §1 で照合済み）。
+  - 15.8.8 ベースの方針には iPhone 7 iOS 16／iOS 18 の先行例がある
+    （`refs/iphone-7-7p-ios-16`、`refs/iphone-7-7p-ios-18`）。N112 での
+    成立は未検証。
