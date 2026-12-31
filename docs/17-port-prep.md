@@ -17,14 +17,14 @@
 - 保存先: `build/17/iPad_10.2_17.7_21H16_Restore.ipsw`（18 と分離）。
 - 取得方法: `curl -sS --retry 3 --retry-all-errors -C -`（レジューム可）。`scripts/ipsw_partial.py` による HTTP Range での中央ディレクトリ取得で 57 エントリを確認済み（`build/17/ipsw17-entries.log`）。rootfs dmg は `044-17597-018.dmg`（method 0 = stored、5,148,839,764 B）、`sep-firmware.j171.RELEASE.im4p`（1,360,797 B、圧縮）も IPSW 内に存在（同ログ）。
 - ipsw.me 公表 SHA-256: `16381681602fb60e9b664a9b03c91050c1e9033eaf066323ac0edac2393ee983`（§0 の URL）。
-- **照合結果: 一致。** ダウンロード完了 2026-12-29 06:12 JST。実測サイズ 6,859,455,047 B、SHA-256 `16381681602fb60e9b664a9b03c91050c1e9033eaf066323ac0edac2393ee983`（`build/17/ipsw17-sha256.txt`）。ipsw.me 公表値と完全一致。
+- **照合結果: 一致。** ダウンロード完了 2026-12-29 06:12 UTC（15:12 JST）。実測サイズ 6,859,455,047 B、SHA-256 `16381681602fb60e9b664a9b03c91050c1e9033eaf066323ac0edac2393ee983`（`build/17/ipsw17-sha256.txt`）。ipsw.me 公表値と完全一致。
 
 ## 2. 17 ドナー kernelcache 調査
 
 - 抽出: IPSW 内の `kernelcache.release.ipad7c`（15,893,152 B IM4P、SHA-256 `2c395d03d21129d79f4ad9648fe30b1dd8fc62b17f180b79976604102a4678ba`）を `build/17/kernelcache.release.ipad7c` に保存。`tools/ipsw-tool/ipsw kernel dec` で展開し `build/17/kernelcache.decompressed.bin`（thin Mach-O、45,301,760 B、SHA-256 `f7d1952c7a21633d212eccf288e77444fff0cc86976db5de292f6819c2ffa1b2`）を得た（`build/17/extract17.log`、`build/17/fetch17.log`）。
   - 注意: 既存の ipad7-177 抽出（`build/scratch/kext3-candidates/ipad7-177/kernelcache.decompressed`、45,301,788 B、SHA `025f8b73…`）は 28 バイトの FAT ヘッダ付きで、ヘッダ除去後は本ファイルとバイト一致する。
 - カーネルバージョン文字列（両ファイルから直接確認）: `Darwin Kernel Version 23.6.0: Thu Aug  1 00:13:36 PDT 2024; root:xnu-10063.142.1.700.5~1/RELEASE_ARM64_T8010`。
-- **kext 件数: 227 件**（`build/17/logs/kernelcache17-kexts.log`、227 行）。
+- **kext 件数: 227 件**（`build/17/logs/kernelcache17-kexts.log`、227 行）。kc17 の 243 件は別計量（17 ドナー 227 + 注入 16。§3.1 参照）。
 - display ドライバ文字列（17 kernelcache 内）: `pinot` 0 件、`chestnut` 0 件、`AppleSynopsysMIPIDSI` 52 件、`AppleLMBacklight` 9 件。18 ドナーと同一傾向（`build/17/logs/kernelcache17-kexts.log` ほか、調査スクリプト `compare17.py`）。**結論: 17 でも display は headless SSH のみが現実的。**
 - WiFi chip manager 文字列（17 kernelcache 内）: `AppleBCMWLANChipManagerPCIe43452` / `BCM4345` ともに 0 件。18 ドナー kernelcache でも 0 件。BCM4345 の確認は kernelcache ではなく rootfs 側の dext で行う（§2.1）。
 - N112 に必要な 10 件の kext（`docs/prebuilt-kernelcache-evaluation.md` §3 の一覧）が 17 ドナーにあるか: **1/10**（`AppleTopCaseActuatorHIDDriver` のみ。`build/17/logs/kext-compare.log`「N112 必要 10 件」節）。
@@ -33,9 +33,9 @@
 
 - 展開方法: IPSW から `044-17597-018.dmg`（5,148,839,764 B、method 0 = stored）を `build/17/044-17597-018.dmg` に展開。`tools/dmg-extract/dmg-extract <dmg> Apple_APFS <out>` で Apple_APFS パーティション（3,858 チャンク）を `build/17/root17.dmg`（5,999,951,872 B、SHA-256 `68a60552dfcf889aed23c6d89177f9f2f8a2530004d25d25c85ecf5b33fbfc47`、NXSB はオフセット 32、`file` 判定 APFS blocksize 4096）に展開（ログ `build/17/logs/dmg-extract17.log`）。`tools/apfs-extract/apfs-extract` で `/System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext` を `build/17/rootfs17-extracted/` に抽出。
 - dext バイナリ（`build/17/rootfs17-extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN`、4,324,736 B）の `strings` 検査結果:
-  - `AppleBCMWLANChipManagerPCIe43452`: **14 件**（18 dext と同数。BCM4345 chip manager はコードレベルで存在する）。
-  - `fileValidation43452ImagesSHA_array`: **0 件**（18 dext と同じく無し。`wlan.factory=1` が load-bearing とみられる。`docs/prebuilt-kernelcache-evaluation.md` §5 と同じ結論）。
-  - `wlan.factory`: **2 件**（18 dext と同数）。
+  - `AppleBCMWLANChipManagerPCIe43452`: **14 件**（18 dext と同数。BCM4345 chip manager はコードレベルで存在する。18 側 14 件／17 側 14 件の実測は `build/17/logs/dext18-vs-17-bcmwlan-strings.log`）。
+  - `fileValidation43452ImagesSHA_array`: **0 件**（18 dext と同じく無し。`wlan.factory=1` が load-bearing とみられる。`docs/prebuilt-kernelcache-evaluation.md` §5 と同じ結論。18 側 0 件／17 側 0 件の実測は同ログ）。
+  - `wlan.factory`: **2 件**（18 dext と同数。18 側 2 件／17 側 2 件の実測は同ログ）。
   - `BCM4345`（素の文字列）: 0 件。chip manager クラス名は `AppleBCMWLANChipManagerPCIe43452`（8 件がクラス名そのもの、残りはメソッド名等の接頭辞）。
 - `Firmware/` 配下は `C-4355__s-C1`（ruddera、iPad 7 の BCM4355）のみ。18 dext と同じ。**BCM4345 ファームウェアは 17 dext には無く、15-files（baccus-2、C-43452__s-A3）からの供給が必要。**18 と同じ。
 - `PlatformConfig/iOS/` には `ruddera-PlatformConfig.plist` と `rudderb-PlatformConfig.plist` がある。baccus-2 用 PlatformConfig の配置は 18 トラックからの持ち越し課題のまま（未決）。
@@ -189,15 +189,35 @@
 
 ## 9. 残課題（17 トラック）
 
-1. ~~§1 の IPSW SHA-256 照合~~ — **完了**（一致、2026-12-29 06:12 JST）。
+1. ~~§1 の IPSW SHA-256 照合~~ — **完了**（一致、2026-12-29 06:12 UTC＝15:12 JST）。
 2. ~~§2.1 の 17 rootfs WiFi dext 確認~~ — **完了**（18 と同じ状態、BCM4345 認識はコードレベルで肯定）。
 3. SE 2 オーバーレイ 17 用リストの作り直し（§5、次タスク）。
 4. Xystem の 17 用再ステージ（DT v3-17 + kc17）（§4.1）。
-5. ~~sep-firmware の抽出~~ — **完了**。`build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（1,360,382 B、SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`、先頭は DER の SEQUENCE `0x30`）。stock j171 17.7 sepOS として使用する前提。
+5. ~~sep-firmware の抽出~~ — **完了**。`build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（1,360,382 B、SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`、先頭は DER の SEQUENCE `0x30`）。stock j171 17.7 sepOS として使用する前提。なお SEP コアの起動可否は §6 の通りデバイスのみで確認可能（未検証）。
 6. thermal UPO の決定、Wi-Fi PlatformConfig の配置決定（18 トラックからの持ち越し）。
 7. デバイスフェーズ（VM 準備完了後）: palen1x での再脱獄（脱獄は切れている見込み）、G-2（署名再確認、直前に実施）、G-4（バックアップ）、G-5（オンボード blob ダンプ、実機 IM4M の取得）、G-6（20GB 以上の空き）、sep_racer（ユーザーの PC 経由）、bk_files 事前カウント、RD17 分割の実行。wipe / restore / erase は禁止。
 
 ## 10. 変更履歴（本タスク）
 
 - 2026-12-29: 本書を新規作成。ドナー IPSW 取得（SHA 照合は未了）、17 kernelcache 調査、kc17 評価（DeepSeek 独立評価 $0.00168 を含む）、DT v3-17 作成・検証（22 PASS / 0 FAIL）、SE 2 オーバーレイ 17 用スコープ確認。18 トラックの成果物は変更なし。
-- 2026-12-29 06:12 JST: IPSW SHA-256 照合が一致（§1）。17 rootfs 展開と WiFi dext 確認を完了（§2.1、18 と同じ状態）。sep-firmware を抽出（§9 項目 5）。
+- 2026-12-29 06:12 UTC（15:12 JST）: IPSW SHA-256 照合が一致（§1）。17 rootfs 展開と WiFi dext 確認を完了（§2.1、18 と同じ状態）。sep-firmware を抽出（§9 項目 5）。
+
+## DeepSeek review (2026-12-31, direct OpenRouter, paid)
+
+- 実施: 2026-12-31、モデル `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 経由、直接ランナー `~/workspace/run-openrouter-review.py`、max_tokens 16000）。費用 **$0.00183**（prompt 3,420 トークン、completion 16,000 トークン、うち reasoning 14,694、text 2,326 文字）。レビュー全文: `~/workspace/ipod18-review-deepseek-17-17prep-a.md`（JSON 原本 `~/workspace/ipod18-review-deepseek-17-17prep-a.json`）。プロンプト: `logs/ds17-review-prompt-17prep-a.md`。
+- 対象: 本書 §0〜§2 のみ（§3 kc17 評価は別途レビュー済みのため対象外）。判定: **NEEDS FIXES**（ただし出力は 16,000 トークン上限で途中で途切れており、5 件目の指摘は未完）。
+- DeepSeek の指摘と Muse による検証結果:
+  1. [major] 「227 件」と「kc17 243」の矛盾が未説明 → **誤りではない（§3.1 で定義済み）**。`build/17/logs/kext-compare.log` L1 は「17 donor: 227  18 donor: 228  kc17: 243」と 3 数値を並記し、本書 §3.1 は「243 kexts = 17 ドナー 227 + 注入 16、削除 0」と定義している。ただし §2 だけを読むと区別できないため、§2 に「kc17 の 243 件は別計量（§3.1 参照）」の相互参照を 1 行追加した（文言の補足のみ）。
+  2. [minor] 17.7.x 継続先の根拠が Wikipedia のみ → **反証された**。§0 の主根拠は ipsw.me（`https://ipsw.me/install/iPad7,11/21H16/`、「同ページの iPad 7 ファームウェア一覧に 17.7.11 は無い」）で、Wikipedia は「参考」として明記されている。変更なし。
+  3. [minor] ダウンロード完了「06:12 JST」と決定「14:15 JST」の時系列 → **確認された誤り**。IPSW ファイルの mtime は 2026-12-29 06:12（UTC。VM のファイル時刻は UTC、コミット日付も +0000）。準備タスクは 14:15 JST（05:15 UTC）開始で、06:12 UTC＝15:12 JST が正しい。§1・§9 項番 1・§10 の 3 箇所を「06:12 UTC（15:12 JST）」に訂正した。
+  4. [minor] 「18 dext と同数・同じ」の比較に参照ログが無い → **数値は正しいが、引用ログが無かった**。Muse が 18/17 両 dext の `strings` 件数を実測し、18=14/0/2、17=14/0/2 と一致することを確認。結果を `build/17/logs/dext18-vs-17-bcmwlan-strings.log` に保存し、§2.1 の 3 箇所に引用を追加した。
+  5. [minor] 「1/10 対 0/10」の非対象性が未説明 → **出力が途中で途切れており全文を確認できず、未検証**。§2.2 の表には「17 のみ `AppleTopCaseActuatorHIDDriver`」の行があり、18 が 0/10 である理由は表から復元できる。文書の変更は行わない。
+- 注: 本レビューは §0〜§2 のみ。§4〜§10 のレビューは別途実施予定（in-flight budget の 402 エラーにより遅延中）。
+
+- 17prep-b2（§4〜§10 のうち §7〜§10 部分、2026-12-31、max_tokens 16000、費用 **$0.00115**、prompt 1,739 トークン、completion 10,871 トークン、うち reasoning 10,044）。レビュー全文: `~/workspace/ipod18-review-deepseek-17-17prep-b2.md`（JSON 原本同名 .json）。プロンプト: `logs/ds17-review-prompt-17prep-b2.md`。判定: **NEEDS FIXES**。
+  - DeepSeek の指摘と Muse による検証結果:
+    1. [major] §9-5 の「先頭は DER の SEQUENCE `0x30`」は不自然 → **反証された**。実ファイルの先頭 32 バイトは `30 83 14 c1 f9 16 04 49 4d 34 50 ...` で、0x30（DER SEQUENCE）が先頭、`IM4P` はその内側の FourCC。IM4P/IMG4 は DER エンコードのため 0x30 始まりが正しい。レビューの「IM4P が先頭」は誤り。サイズ 1,360,382 B、SHA-256 `7ee0fbc8…` も実ファイルと一致。変更なし。
+    2. [major] §7 の「15-files はバージョン非依存で流用」と残課題（UPO、Wi-Fi）が矛盾 → **major としては反証**。「流用」は抽出済みファイルの再利用で、UPO 問題は同一箇条書き内で「17 トラックでも未決のまま」と明記済み。文言の緊張はあるが矛盾ではない。変更なし。
+    3. [minor] §9-5 の sepOS 使用前提に SEP ロード可否の記録が無い → **§6 に既に記録あり**。§6 は「SEP コア（keybag/passcode）の起動可否と、mesa 不在での sepOS init 完了可否はデバイスのみで確認可能（未検証）」としている。§9-5 から §6 への相互参照を 1 行追加した。
+    4. [minor] §7 の数値（108 ファイル/10 グループ、run.tool L57、commit 7038696、A 105/B 30、§9-5 の SHA）がレビューで未検証 → **レビュー側の制約**。SHA-256 `7ee0fbc8…` とサイズ 1,360,382 B は Muse が実ファイルで再確認し一致。その他の数値も既存の検証済み記録（15-files レポート、rd17 調査、コミット 7038696）と一致。変更なし。
+  - 正しいと確認された点（レビューによる）: §8 の表頭解釈、§10 の 06:12 記述、RD17 の run.tool 引用意図、§9-7 の禁止事項、ドナー 17.7 (21H16)。

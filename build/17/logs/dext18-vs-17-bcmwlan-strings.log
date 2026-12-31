@@ -1,0 +1,6 @@
+18 dext: build/rootfs/extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+17 dext: build/17/rootfs17-extracted/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+strings counts (grep -c), run 2026-12-31:
+AppleBCMWLANChipManagerPCIe43452: 18=14 17=14
+fileValidation43452ImagesSHA_array: 18=0 17=0
+wlan.factory: 18=2 17=2
