@@ -85,7 +85,7 @@ bash scripts/stage_xystem.sh
 7. `build/staging/xystem/MANIFEST.json` を生成する
    （staged ファイルの size/sha256、参照ファイル、missing 一覧）。
 
-生成物（2026-12-18 実行済み）：
+生成物（現行：2027-01-01 再ステージ後の内容。初回実行は 2026-12-18）：
 - `build/staging/xystem/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem/tools/` — KPF / openra1n / iBootPatch2 / payloads
 - `build/staging/xystem/rootfs/` — DT ドラフト / 復号済み LLB / N112 jetsam plist / 抽出済み dyld /
@@ -147,7 +147,7 @@ bash scripts/stage_xystem_17.sh
   降格する。`scripts/build_cryptex_container.py` L94–110。警告は
   `BUILD_INFO.json` に記録)。実機の onboard blob ダンプで差し替える。ダミーのまま実機に置いてはならない。
 
-生成物（2026-12-30 実行済み、検証ログ `logs/stage_xystem17-verify.log`）：
+生成物（現行：2027-01-01 再ステージ後の内容。初回実行は 2026-12-30。検証ログ `logs/stage_xystem17-verify.log` は 2026-12-30 実行分で staged 30 件をカバー）：
 - `build/staging/xystem17/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem17/tools/` — KPF / openra1n / iBootPatch2 / payloads
 - `build/staging/xystem17/rootfs/` — DT v3-17 / kc17 decompressed / sep-firmware /
@@ -157,10 +157,13 @@ bash scripts/stage_xystem_17.sh
   missing 6 件：sep_racer、apticket 実物、LLB.img4、devicetred.img4、kernelcachd、EVA.img4）
 - `build/staging/xystem17/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
 
-検証結果：staged 30/30 件を size+SHA-256 で再照合し一致（2026-12-30 実行分）。
+検証結果：staged 30/30 件を size+SHA-256 で再照合し一致（2026-12-30 実行分、
+`logs/stage_xystem17-verify.log`）。
 その後、SSH 部品の追加（2026-12-31、§3.7。staged 30→33）と
 署名済み thermalmonitord の追加（2027-01-01 再ステージ。staged 33→34）があり、
-2027-01-01 の再ステージ後に staged 34/34 件を size+SHA-256 で再照合し一致。
+2027-01-01 の再ステージ後に staged 34 件を再照合し一致（33 件を size+SHA-256
+で、bin/sh 1 件を symlink 先 `/cores/binpack/bin/sh` で。検証ログは未保存 —
+次回再ステージ時にファイル・symlink・モード別の検証ログを残すこと）。
 DT・kc17・sep-firmware・
 rootfs のハッシュは `docs/17-port-prep.md` 記載値と一致
 （kc17 の SHA-256 は同書に未記載のため MANIFEST の notes 欄に記録）。
@@ -217,8 +220,7 @@ bash scripts/stage_xystem.sh
 stock 署名が 5 ワードのパッチで無効化されているため、ステージングしないこと。
 B-5 で `/mnt8/usr/libexec/thermalmonitord` へ置く。
 
-生成物（2026-12-31 実行済み、検証ログ `logs/stage_xystem18-verify.log`、
-実行ログ `logs/stage_xystem18-run.log`）：
+生成物（現行：2027-01-01 再ステージ後の内容。初回実行は 2026-12-31。検証ログ `logs/stage_xystem18-verify.log` は 2026-12-31 実行分で staged 29 件をカバー、実行ログ `logs/stage_xystem18-run.log`）：
 - `build/staging/xystem/preboot/cryptex1/currend/` — Cryptex 器（apticket はダミー）
 - `build/staging/xystem/tools/` — KPF / openra1n / iBootPatch2 / payloads
 - `build/staging/xystem/rootfs/` — DT v4 / prebuilt kernelcache (圧縮 IM4P) /
@@ -229,9 +231,12 @@ B-5 で `/mnt8/usr/libexec/thermalmonitord` へ置く。
   sep-firmware.j171.RELEASE.im4p）
 - `build/staging/xystem/notes/PLACEHOLDER-apticket.im4m.txt` — ダミーである旨の明示
 
-検証結果：staged 29/29 件を size+SHA-256 で再照合し一致（2026-12-31 実行分）。
+検証結果：staged 29/29 件を size+SHA-256 で再照合し一致（2026-12-31 実行分、
+`logs/stage_xystem18-verify.log`）。
 その後、署名済み thermalmonitord の追加（2027-01-01 再ステージ。staged 29→30）が
-あり、2027-01-01 の再ステージ後に staged 30/30 件を size+SHA-256 で再照合し一致。
+あり、2027-01-01 の再ステージ後に staged 30/30 件を size+SHA-256 で再照合し一致
+（検証ログは未保存 — 次回再ステージ時にファイル・symlink・モード別の検証ログを
+残すこと）。
 DT v4・prebuilt kernelcache
 （圧縮 IM4P）・rootfs（6,845,104,128 B、SHA-256
 `8b8ec97e80acdfb3693c44e871a40c86f10e183817ea1bb1feb99ec72d04e163`、再計算で照合）の
@@ -443,16 +448,32 @@ ldid -Icom.apple.dyld -S /mnt8/usr/lib/dyld
 
 # 7. 署名済み thermalmonitord を配置する
 #    ステージングの署名済みバイナリを /mnt8/usr/libexec/thermalmonitord へ置き、
-#    ドナーの stock を上書きする（上流 run.tool L1229–1236 の thermalmonitord
-#    工程に相当するが、上流は実機側でパッチ＋再署名するのに対し、こちらは
-#    VM 内でパッチ＋署名済みの完成品を置く）。
+#    ドナーの stock を上書きする（上流 run.tool L1229–1240 の thermalmonitord
+#    工程に相当する。上流はドナーイメージをホストにマウントし、パッチ＋署名して
+#    ステージング用ディレクトリに入れ、.orig コピーを保存して 0755 を設定する。
+#    こちらは VM 内でパッチ＋署名済みの完成品を置く）。
 #    17 トラック: build/staging/xystem17/rootfs/thermalmonitord.17-n112-patched-signed
 #      (SHA-256 0bad83ef…、17 stock の 28 entitlements 付き。N112AP は J171 case へ)
 #    18 トラック: build/staging/xystem/rootfs/thermalmonitord.18-n112-patched-signed
 #      (SHA-256 84b943f2…、18 stock の 29 entitlements 付き。N112AP は CASE へ)
-#    転送後、SHA-256 を MANIFEST.json と照合する。未署名の patched バイナリは
-#    stock 署名がパッチで無効化されているため置かないこと。ドナーの stock のまま
-#    にすると N112AP は DEFAULT (CommonProduct) へ行き、N112 用の熱制御にならない。
+#    手順（上書き前に必ず元を保存し、失敗時は復旧する）：
+#    1. ドナーの stock を /mnt8/usr/libexec/thermalmonitord.orig へ保存し、
+#       所有者・モードを記録する（G-4 のバックアップとは別に、デーモン単体の
+#       復旧用コピーを必ず取る。stock はローカルにも bytes として残っているが、
+#       実機上の復旧には .orig を使う）。
+#    2. ステージングの署名済みバイナリを一時ファイル
+#       /mnt8/usr/libexec/.thermalmonitord.new へ転送する。
+#    3. 一時ファイルの SHA-256 を選択したトラックの MANIFEST.json と照合する
+#       （17: 0bad83ef…、18: 84b943f2…）。不一致なら一時ファイルを削除して中止する。
+#    4. 一時ファイルの所有者をドナーの stock と同じにし、モードを 0755 にする
+#       （転送でモードが落ちる場合があるため、ステージング時のモードにかかわらず
+#       明示的に設定する。モードが 0660 のままだと実行できない）。
+#    5. 一時ファイルを /mnt8/usr/libexec/thermalmonitord へ rename する。
+#    6. 配置後に実行可能であること（test -x）と SHA-256 を再確認する。
+#       失敗したら .orig から復旧する。
+#    未署名の patched バイナリは stock 署名がパッチで無効化されているため
+#    置かないこと。ドナーの stock のままにすると N112AP は DEFAULT
+#    (CommonProduct) へ行き、N112 用の熱制御にならない。
 #    実機での熱挙動は未検証。
 ```
 
@@ -666,3 +687,27 @@ img4 -i LLB3.bin -A -T ibss -M IM4M -o LLB.img4
   する」という選択肢は取らず、正確な記述への修正で対応した。実機投入前
   の全成果物の独立検証ゲートは、MANIFEST の size+SHA-256 照合（§3.5／
   §3.6 の検証結果）が既にあるため新設しない。
+- 修正記録（2027-01-01、Codex overnight review restage、レビュー
+  `~/workspace/ipod18-review-codex-overnight-restage.md`、36,275 トークン。
+  判定 NEEDS FIXES。署名・entitlements・シミュレータ・マニフェストの
+  再現チェックはすべて合格）：(1) ステージ済み thermalmonitord の
+  モードが 0660（実行不可）だったため、両ステージングスクリプトで
+  コピー直後に `chmod 755` するようにし、既存のステージ済みコピーも
+  0755 にした。B-5 手順 7 を書き直し、.orig 保存・一時ファイルへの
+  転送・digest 照合・所有者と 0755 の復旧・rename・再確認・失敗時の
+  .orig からの復旧を必須化した。上流の記述も訂正（上流はドナーイメージ
+  をホストにマウントし、パッチ＋署名してステージング用ディレクトリに
+  入れ、.orig を保存して 0755 を設定する。`refs/iphone-7-7p-ios-18/run.tool`
+  L1229–1240）。(2) 17 トラックの検証結果を訂正（34/34 件の size+SHA-256
+  → 33 件の size+SHA-256＋bin/sh 1 件の symlink 先照合）。生成物一覧の
+  見出し 3 箇所を「現行：2027-01-01 再ステージ後の内容」に改め、引用する
+  検証ログが旧実行分（17: 30 件、18: 29 件）をカバーすることと分離した。
+  (3) `scripts/stage_xystem_17.sh` L35 の「5 ワード」を「1 ワード」に訂正
+  （17 パッチは 1 ワード。`docs/15-files-report.md` §3.8。18 は 5 ワード
+  のままで正しい）。(4) 検証とコピーの間の差し替えを防ぐため、両
+  ステージングスクリプトに `check_sha_staged`（ステージ済みコピーの
+  SHA-256 照合。不一致ならコピーを削除して中止）を追加し、thermalmonitord
+  のコピー直後に呼ぶようにした。未保存の証拠：2027-01-01 再ステージ分の
+  検証ログは無い（34/34・30/30 の再照合はレビュー側の独立チェックで確認）。
+  次回再ステージ時にファイル・symlink・モード別の検証ログを残すこと。
+  未検証のまま：実機への転送、起動時の受け入れ、ロールバック、熱挙動。

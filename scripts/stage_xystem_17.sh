@@ -32,7 +32,7 @@
 #   - DeviceTree v3-17、kc17 decompressed、sep-firmware、復号済み LLB、
 #     N112 用 jetsam plist、17 rootfs から抽出した dyld (参照用)
 #   - 署名済み thermalmonitord (17 用。`build/17/thermalmonitord.17-n112-patched-signed`。
-#     未署名の patched バイナリは stock 署名が 5 ワードのパッチで無効化されて
+#     未署名の patched バイナリは stock 署名が 1 ワードのパッチで無効化されて
 #     いるため、ステージングするのは署名済みのもののみ)
 #
 # 揃っていないもの (台帳の missing 欄に記録。実機工程の前に別途用意が必要):
@@ -153,6 +153,22 @@ check_sha() {
   fi
   echo "OK: ${label} sha256=${actual} (期待値と一致)"
 }
+# check_sha_staged: ステージ済みコピーの SHA-256 を照合する。検証とコピーの
+# 間の差し替えを防ぐため、コピー直後にステージ済みのパス自体を照合する。
+# 不一致ならコピーを削除して中止する (台帳はコピーされた物を記録するため、
+# 照合は台帳生成の前に行うこと)。入力ファイルには使わないこと
+# (入力の照合は check_sha が行い、失敗時は入力を削除しない)。
+check_sha_staged() {
+  local path="$1" expected="$2" label="$3"
+  local actual
+  actual="$(sha256sum "$path" | cut -d' ' -f1)"
+  if [ "$actual" != "$expected" ]; then
+    echo "ERROR: ${label} の SHA-256 が不一致です: 期待 ${expected}、実際 ${actual}。コピーを削除して中止します" >&2
+    rm -f "$path"
+    exit 1
+  fi
+  echo "OK: ${label} sha256=${actual} (期待値と一致)"
+}
 check_sha "$DT_V3_17" "$DT_V3_17_SHA" "DeviceTree v3-17"
 check_sha "$SEP_FW" "$SEP_FW_SHA" "sep-firmware.j171.RELEASE.im4p"
 check_sha "$TM_SIGNED" "$TM_SIGNED_SHA" "署名済み thermalmonitord (17 用)"
@@ -198,6 +214,9 @@ cp "$DYLD_17" "$STAGE/rootfs/dyld-extracted"
 # 署名済み thermalmonitord。B-5 で /mnt8/usr/libexec/thermalmonitord へ置く
 # (ドナーの stock を上書きする。未署名の patched は使わない)。
 cp "$TM_SIGNED" "$STAGE/rootfs/thermalmonitord.17-n112-patched-signed"
+chmod 755 "$STAGE/rootfs/thermalmonitord.17-n112-patched-signed"
+# コピー直後にステージ済みのコピーを再照合する (検証とコピーの間の差し替え防止)。
+check_sha_staged "$STAGE/rootfs/thermalmonitord.17-n112-patched-signed" "$TM_SIGNED_SHA" "ステージ済み thermalmonitord (17 用)"
 # openra1n のペイロード一式も同梱する (DFU からの Pongo 起動に必要)
 cp -r "$PROJ/build/tools/openra1n/payloads" "$STAGE/tools/payloads"
 echo "OK: 小さい部品をコピー"
