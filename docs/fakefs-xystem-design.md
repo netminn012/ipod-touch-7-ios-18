@@ -258,12 +258,22 @@ printf 'fuse lock\n/send %s\nmodload\n/send %s\nsep payload\nsep sep_flag 0x12\n
 
 ## 9. ロールバック計画
 
+本節は `docs/xystem-build-runbook.md` §6 と内容を一致させる。runbook §6
+を正とする（2026-12-31 同期）。旧版の「ワイプ・復元後、rootfull 化前」
+の行は削除した。ワイプ・復元・消去は Activation Lock のため今後も禁止
+であり、復旧経路として記載しない。
+
 | 状態 | 復旧方法 |
 |---|---|
-| Xystem 構築前（ワイプ前） | 何も壊れていない。SSHRD で dump した blob 等の成果物はホストに残る |
-| ワイプ・復元後、rootfull 化前 | 素の 15.8.8 として使用可能（アクティベーション通過が条件）。`palera1n -l` で rootless に戻せる |
-| Xystem 構築後、18 起動前 | SSHRD から Xystem ボリュームを削除（`newfs_apfs` の逆操作は APFS ボリューム削除）し、Preboot の cryptex1/currend を除去、kernelcache.bak を戻すことで 15 に復帰 |
-| 18 起動に失敗した場合 | SSHRD に戻り、Preboot・Xystem の状態を確認。kernelcache.bak を戻せば 15 が起動する（テザード不要に戻る） |
+| Xystem 構築前 | 何も壊れていない。SSHRD で dump した blob 等の成果物はホストに残る |
+| Xystem 構築後、17/18 起動前 | SSHRD から Xystem ボリュームを削除し、Preboot の cryptex1/currend を除去、kernelcache.bak を戻すことで 15 に復帰 |
+| B-7 実行後、17/18 起動前（staged_system_apps 移動・nvram 設定・orig-fs 作成済み） | (1) Xystem 内の staged_system_apps を戻す：ベース 15（palera1n 内蔵 SSH）から Xystem を `/cores/fs/fake` にマウントし、`mv /private/var/staged_system_apps /cores/fs/fake/private/var/staged_system_apps` で Xystem 側へ戻す。(2) ベース 15 の staged_system_apps を B-7 前の退避から `/private/var` へ戻す。**退避していない場合はベース 15 の staged_system_apps は復旧できない**（B-7 の `rm -rf` で削除済みのため）。(3) `nvram -d p1-fakefs-rootdev` で NVRAM 変数を除去する（`nvram -d` の形は `refs/iphone-7-7p-ios-18/run.tool` L1984 の使用例による。NVRAM_RESET では `p1-fakefs-rootdev` は残る。同 run.tool L1982 の注記）。(4) `orig-fs` スナップショットの削除手順は未検証（残置した場合の影響も未検証）。(5) その後「Xystem 構築後、17/18 起動前」行と同じ手順（Xystem ボリューム削除・Preboot の cryptex1/currend 除去・kernelcache.bak 復帰） |
+| Data 分割後（RD17 分割を実行済み） | 分割は one-time である（`refs/iphone-7-7p-ios-18/README.md` L44）。分割を元に戻す手順は refs に無く未検証。分割済み Data でベース 15 が起動するかも未検証。復旧手順は B-7 後行と同じ（staged_system_apps 復旧・nvram 除去・Xystem 削除・cryptex 除去・kernelcache.bak 復帰）うえで、Data は分割済みのまま残ることを前提とする。分割の実行前には `bk_files` の事前カウントを行い、0 件なら分割しないこと（`docs/rd17-investigation.md`、runbook §4 前提ゲート参照） |
+| 17/18 起動に失敗した場合 | SSHRD に戻り、Preboot・Xystem の状態を確認。kernelcache.bak を戻せば 15 が起動する（テザード不要に戻る） |
+
+**絶対に実行しないこと：** 18 構築後に「すべてのコンテンツと設定を消去」を実行しない
+（iPad 6 の既知の制限が N112 でも同様に発生する見込み。ブートループになる）。
+**ワイプ・復元・消去は今後も禁止**（Activation Lock のため）。
 
 ## 10. 未検証項目チェックリスト（本書の範囲）
 

@@ -66,6 +66,16 @@ JBINIT_BINPACK="$PROJ/build/tools/jbinit/binpack.dmg"
 LLB_DEC="$PROJ/build/llb/LLB.n112.dec.bin"
 JETSAM="$PROJ/build/rootfs/n112-jetsam/com.apple.jetsamproperties.N112.plist"
 DYLD_17="$PROJ/build/17/rootfs17-extracted/dyld/dyld"
+# SSH (上流の Wi-Fi SSH。docs/xystem-build-runbook.md §3.7):
+#   - 鍵は初回実行時に生成し artifacts/ に保管する (上流 run.tool L401-404
+#     と同じ。秘密鍵はホスト側のみで、デバイスへは送らないしコミットしない。
+#     .gitignore で artifacts/portssh_key* を除外してある)。
+#   - sshd.sh は上流 artifacts の物をそのまま使う (初回ブート時に
+#     /portdiag/ssh/hostkey を dropbearkey で生成する。VM 側でホスト鍵を
+#     事前生成しない — dropbear 形式であり、デバイス初回ブート時の生成が
+#     上流の設計である)。
+SSHD_SRC="$PROJ/refs/iphone-7-7p-ios-18/artifacts/sshd.sh"
+KEY_PRIV="$PROJ/artifacts/portssh_key"
 
 # 期待ハッシュ (docs/17-port-prep.md 記載値。DT・rootfs・sep-firmware は照合する。
 # kc17 の SHA-256 は 17-port-prep.md に未記載のため、ここではサイズのみ照合し、
@@ -178,6 +188,32 @@ cp "$DYLD_17" "$STAGE/rootfs/dyld-extracted"
 cp -r "$PROJ/build/tools/openra1n/payloads" "$STAGE/tools/payloads"
 echo "OK: 小さい部品をコピー"
 
+# --- 5b. SSH 部品 (上流の Wi-Fi SSH。runbook §3.7。実機未検証) ---
+# 鍵が無ければ生成する (ed25519、パスフレーズ無し、コメント iphone-port。
+# 上流の初回実行時生成と同じ)。既存の鍵があれば再生成しない (鍵の取り違え防止)。
+mkdir -p "$PROJ/artifacts"
+if [ ! -s "$KEY_PRIV" ]; then
+  ssh-keygen -q -t ed25519 -N '' -C iphone-port -f "$KEY_PRIV"
+  echo "OK: SSH 鍵を生成 ($KEY_PRIV)"
+else
+  echo "OK: 既存の SSH 鍵を再利用 ($KEY_PRIV)"
+fi
+[ -s "$KEY_PRIV.pub" ] || { echo "ERROR: 公開鍵がありません: $KEY_PRIV.pub" >&2; exit 1; }
+[ -s "$SSHD_SRC" ] || { echo "ERROR: sshd.sh がありません: $SSHD_SRC" >&2; exit 1; }
+mkdir -p "$STAGE/private/etc/rc.d" "$STAGE/portdiag/ssh" "$STAGE/bin"
+cp "$SSHD_SRC" "$STAGE/private/etc/rc.d/zz_sshd.sh"
+chmod 755 "$STAGE/private/etc/rc.d/zz_sshd.sh"
+cp "$KEY_PRIV.pub" "$STAGE/portdiag/ssh/authorized_keys"
+chmod 644 "$STAGE/portdiag/ssh/authorized_keys"
+# /bin/sh -> /cores/binpack/bin/sh (root のログインシェル。iOS 17 には無い)。
+# 17 rootfs の /bin には df・ps しか無いことを 2026-12-31 に walk で確認済み
+# (tools/apfs-extract -walk build/17/root17.dmg | grep '^/bin/' は 2 件のみ)。
+# 上流 run.tool L1353 と同じ条件 ([[ -e rootmnt/bin/sh ]] || ln -s ...) で作る。
+ln -s /cores/binpack/bin/sh "$STAGE/bin/sh"
+echo "OK: SSH 部品をステージ (zz_sshd.sh 755、authorized_keys 644、bin/sh シンボリックリンク)"
+# 公開鍵のフィンガープリント (台帳に記録する。秘密鍵は台帳・文書・ログに出さない)。
+KEY_FPR="$(ssh-keygen -lf "$KEY_PRIV.pub" | awk '{print $2}')"
+
 # --- 6. rootfs dmg の SHA-256 (6.0GB のため時間がかかる) と期待値照合 ---
 echo "17 rootfs dmg のハッシュを計算中..."
 ROOTFS_SHA="$(sha256sum "$ROOTFS_DMG" | cut -d' ' -f1)"
@@ -193,7 +229,7 @@ echo "OK: 17 rootfs dmg sha256=${ROOTFS_SHA} (期待値と一致)"
 # kc17 の SHA-256 は docs/17-port-prep.md に未記載のため、ここで計算した値を
 # 台帳に記録する (17-port-prep.md §3 はサイズ 47,792,128 B のみ記載)。
 KC17_SHA="$(sha256sum "$KC17" | cut -d' ' -f1)"
-ROOTFS_SHA="$ROOTFS_SHA" ROOTFS_DMG="$ROOTFS_DMG" KC17_SHA="$KC17_SHA" STAGE="$STAGE" python3 - <<'PYEOF'
+ROOTFS_SHA="$ROOTFS_SHA" ROOTFS_DMG="$ROOTFS_DMG" KC17_SHA="$KC17_SHA" KEY_FPR="$KEY_FPR" STAGE="$STAGE" python3 - <<'PYEOF'
 import hashlib, json, os
 
 stage = os.environ["STAGE"]
@@ -202,17 +238,25 @@ manifest = {"generated_by": "scripts/stage_xystem_17.sh",
             "staged_files": [], "referenced_files": [], "missing": []}
 
 # ステージング内の全ファイルを記録する (台帳自体は除外)。
+# シンボリックリンク (bin/sh -> /cores/binpack/bin/sh) は実体が VM に無い
+# ためハッシュ化せず、リンク先を記録する。
 for root, _dirs, files in os.walk(stage):
     for name in sorted(files):
         path = os.path.join(root, name)
         if os.path.basename(path) == "MANIFEST.json":
+            continue
+        rel = os.path.relpath(path, stage)
+        if os.path.islink(path):
+            manifest["staged_files"].append({
+                "path": rel,
+                "symlink_to": os.readlink(path)})
             continue
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         manifest["staged_files"].append({
-            "path": os.path.relpath(path, stage),
+            "path": rel,
             "size": os.path.getsize(path),
             "sha256": h.hexdigest()})
 
@@ -231,6 +275,7 @@ manifest["notes"] = {
     "kc17_note": "kc17 は decompressed ファイルをそのままステージ。kernelcachd (IM4M 包み) は実機フェーズで作る (missing 欄参照)",
     "cryptex_source": "17 IPSW (21H16) の Cryptex dmg は .aea ではなく平文 zip メンバのため ipsw fw aea 復号は不要。BuildManifest.plist の Cryptex1,SystemOS = 044-18090-018.dmg、Cryptex1,AppOS = 044-18038-018.dmg を build/17/cryptex/ に展開",
     "dyld_source": "17 rootfs から抽出した dyld (build/17/rootfs17-extracted/dyld/dyld)。18 の dyld は使わない",
+    "ssh": "上流の Wi-Fi SSH (binpack dropbear、ポート 2222、鍵認証)。private/etc/rc.d/zz_sshd.sh (755)、portdiag/ssh/authorized_keys (644)、bin/sh -> /cores/binpack/bin/sh をステージ済み。公開鍵フィンガープリント (SHA256): " + os.environ.get("KEY_FPR", "unknown") + "。秘密鍵は artifacts/portssh_key (ホスト側のみ、コミット対象外)。dropbear ホスト鍵はデバイス初回ブート時に zz_sshd.sh が /portdiag/ssh/hostkey として生成する (VM 側で事前生成しない)。接続: ssh -i artifacts/portssh_key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<phone ip>。すべて実機未検証",
 }
 
 # 未入手の部品。いずれも実機工程の前に別途用意が必要。

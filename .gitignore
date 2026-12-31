@@ -19,6 +19,10 @@ logs/*
 /ipsw/
 *.dmg.aea
 *.ipsw
+# SSH host-side key for the ported system (generated on first staging run,
+# never shipped to the device, never committed)
+artifacts/portssh_key
+artifacts/portssh_key.pub
 .DS_Store
 __pycache__/
 *.pyc

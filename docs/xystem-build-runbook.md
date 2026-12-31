@@ -240,23 +240,31 @@ stage-1（headless SSH ブート）の SSH 到達経路と成功判定を明文�
   （phone ip はルータの DHCP リース等から取得する。headless のため
   デバイス画面では確認できない）。
 
-### N112 17 トラックでの未実施部分（2026-12-31 確認）
+### N112 17 トラックでの SSH ステージング（2026-12-31 実施済み。実機未検証）
 
-- `build/staging/xystem17/` には SSH 部品が無い。`zz_sshd.sh`・
-  `portdiag/`・`portssh_key` はステージングに含まれておらず、
-  `scripts/stage_xystem_17.sh` も SSH を組み込まない（2026-12-31 に
-  `find build/staging/xystem17 -name '*ssh*' -o -name '*portdiag*'` で
-  0 件を確認）。実機フェーズの前に次をステージングへ追加する必要がある
-  （**未実施**。本タスクでは文書化のみ）：
+- `build/staging/xystem17/` に SSH 部品がある。`scripts/stage_xystem_17.sh`
+  が再ステージのたびに組み込む（§5b）。実施内容：
   1. `ssh-keygen -q -t ed25519 -N '' -C iphone-port -f artifacts/portssh_key`
-     で鍵を生成する（上流の初回実行時生成と同じ。秘密鍵は VM・ホストで
-     保管し、ステージング台帳には公開鍵のハッシュのみ記録する）。
+     で鍵を生成（上流の初回実行時生成と同じ。既存の鍵があれば再生成しない）。
+     秘密鍵は `artifacts/portssh_key` にホスト側のみで保管し、コミット対象外
+     （`.gitignore` で除外）。台帳には公開鍵のフィンガープリントのみ記録する
+     （`MANIFEST.json` の `notes.ssh`。SHA256 フィンガープリント）。
   2. `refs/iphone-7-7p-ios-18/artifacts/sshd.sh` を
-     `$stage/private/etc/rc.d/zz_sshd.sh`（755）として置く。
+     `$stage/private/etc/rc.d/zz_sshd.sh`（755）として置く（上流とバイト同一）。
   3. `portssh_key.pub` を `$stage/portdiag/ssh/authorized_keys`（644）
      として置く。
-  4. `$stage/bin/sh` → `/cores/binpack/bin/sh` のシンボリックリンクを作る
-     （17 rootfs に `/bin/sh` が無い場合のみ。上流の L1353 と同じ条件）。
+  4. `$stage/bin/sh` → `/cores/binpack/bin/sh` のシンボリックリンクを作る。
+     17 rootfs の `/bin` には df・ps しか無く `/bin/sh` が無いことを
+     2026-12-31 に walk で確認済み
+     （`tools/apfs-extract/apfs-extract -walk build/17/root17.dmg` の
+     `^/bin/` は 2 件のみ）。上流の L1353 と同じ条件。
+- dropbear ホスト鍵は VM 側で事前生成しない。`zz_sshd.sh` がデバイス初回
+  ブート時に `/portdiag/ssh/hostkey` として `dropbearkey -t ed25519` で
+  生成する（上流の設計どおり）。
+- 検証（2026-12-31、ステージング再実行後）：`zz_sshd.sh` は上流とバイト同一、
+  `authorized_keys` は `portssh_key.pub` と同一、3 点とも `MANIFEST.json`
+  の `staged_files` に記録あり（`bin/sh` は `symlink_to` として記録）。
+  成功判定の 4 項目（§3.7 末尾）はすべて実機での観測がまだ無く未検証。
 - 17 rootfs（`build/17/root17.dmg`）自体には `sshd`／`dropbear` は無い
   （2026-12-31 に `usr/sbin`・`usr/libexec` の一覧で 0 件を確認）。
   SSH は stock の sshd ではなく上流方式の binpack dropbear に依存する。

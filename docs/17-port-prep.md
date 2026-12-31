@@ -177,7 +177,7 @@
 
 ## 7. 流用できる 18 トラックの成果物
 
-- 15-files（`docs/15-files-report.md`、108 ファイル/10 グループ）: 機種固有データ（ファームウェア、plist、オーディオチューニング等）はターゲット OS バージョンに依存しないため流用。**ただし thermalmonitord のパッチ済みバイナリは OS 依存の成果物であり、流用の対象外。** §3 の解析・パッチ・シミュレータはすべて 18.7.12 用で、17.7 用は別途解析が必要（`docs/15-files-report.md` §3.7。17.7 stock の解析済み。N112AP → DEFAULT。18 パッチはそのまま使えない。パッチ候補は `b.ne` 0x100013880 の J171 case への向け直し 1 ワード。未実行・未検証）。thermalmonitord の UPO 問題（N112 15.8.8 の plist に UPO 値なし）は**決定済み（2026-12-30、2026-12-31 に根拠を訂正）**：N112 自身の plist には値を書き込まない。ただし fallback 10000 はコピーした D20 テーブルの -1 エントリ由来であり、D20 テーブルを `N112AP-Info.plist` としてコピーするか、キー欠落時の挙動は未検証かの二択は未決（同書 §4 項番 1）。
+- 15-files（`docs/15-files-report.md`、108 ファイル/10 グループ）: 機種固有データ（ファームウェア、plist、オーディオチューニング等）はターゲット OS バージョンに依存しないため流用。**ただし thermalmonitord のパッチ済みバイナリは OS 依存の成果物であり、流用の対象外。** §3 の解析・パッチ・シミュレータはすべて 18.7.12 用で、17.7 用は別途解析が必要（`docs/15-files-report.md` §3.7。17.7 stock の解析済み。N112AP → DEFAULT。18 パッチはそのまま使えない。パッチ候補は `b.ne` 0x100013880 の J171 case への向け直し 1 ワード。パッチは 2026-12-31 に実行済み（`docs/15-files-report.md` §3.8））。thermalmonitord の UPO 問題（N112 15.8.8 の plist に UPO 値なし）は**決定済み（2026-12-30、2026-12-31 に根拠を訂正）**：N112 自身の plist には値を書き込まない。ただし fallback 10000 はコピーした D20 テーブルの -1 エントリ由来であり、D20 テーブルを `N112AP-Info.plist` としてコピーするか、キー欠落時の挙動は未検証かの二択は 2026-12-31 に (i) D20 テーブルコピーで決着（同書 §4 項番 1）。
 - RD17 調査（`docs/rd17-investigation.md`）: 17 でも e-apfs + 分割が必要（`refs/iphone-7-7p-ios-18/run.tool` L57「17 and 18 run Enhanced APFS」）。そのまま流用。
 - dt_add17（`scripts/dt_add17_n112.py`）と e-apfs 決定（分割 + e-apfs ON が唯一のサポート組み合わせ）: §4 の通り v3-17 に適用済み。
 - kctool 修正（STR x 対応ほか、commit 7038696）: kc17 ルートでは stage-1 のブートには不要だが、kctool 製 kernelcache を作る場合は引き続き最大のブロッカー（残り A 105 / B 30）。
@@ -194,7 +194,7 @@
 3. ~~SE 2 オーバーレイ 17 用リストの作り直し（§5、次タスク）。~~ — **完了**（2026-12-30〜31、commit 926b084。`docs/se2-overlay-list-17.md`、`data/se2_files_17.txt` 906 行、採用 887／除外 19）。
 4. ~~Xystem の 17 用再ステージ（DT v3-17 + kc17）（§4.1）。~~ — **完了**（2026-12-30〜31、commit 5b469bb。`docs/xystem-build-runbook.md` §3.5、検証ログ `logs/stage_xystem17-verify.log`）。
 5. ~~sep-firmware の抽出~~ — **完了**。`build/17/Firmware/all_flash/sep-firmware.j171.RELEASE.im4p`（1,360,382 B、SHA-256 `7ee0fbc8542a74731e3c41c9594e31030656777c7f4846ef9105a10cbc73f5b5`、先頭は DER の SEQUENCE `0x30`）。stock j171 17.7 sepOS として使用する前提。なお SEP コアの起動可否は §6 の通りデバイスのみで確認可能（未検証）。
-6. ~~thermal UPO の決定、Wi-Fi PlatformConfig の配置決定（18 トラックからの持ち越し）。~~ — **完了**（2026-12-30。UPO：`docs/15-files-report.md` §4 項番 1。Wi-Fi PlatformConfig：同書 §4 項番 2。UPO の fallback 10000 の根拠は 2026-12-31 に訂正され、D20 テーブルをコピーするかキー欠落時の挙動は未検証かの二択が未決として残る。同項番 1 参照）。
+6. ~~thermal UPO の決定、Wi-Fi PlatformConfig の配置決定（18 トラックからの持ち越し）。~~ — **完了**（2026-12-30。UPO：`docs/15-files-report.md` §4 項番 1。Wi-Fi PlatformConfig：同書 §4 項番 2。UPO の fallback 10000 の根拠は 2026-12-31 に訂正され、二択は同日に (i) D20 テーブルコピーで決着。同項番 1 参照）。
 7. デバイスフェーズ（VM 準備完了後）: palen1x での再脱獄（脱獄は切れている見込み）、G-2（署名再確認、直前に実施）、G-4（バックアップ）、G-5（オンボード blob ダンプ、実機 IM4M の取得）、G-6（20GB 以上の空き）、sep_racer（ユーザーの PC 経由）、bk_files 事前カウント、RD17 分割の実行。wipe / restore / erase は禁止。
 
 ## 10. 変更履歴（本タスク）
@@ -272,9 +272,9 @@
 
 - 全文は `docs/xystem-build-runbook.md` §3.7 にある（本タスクで追加）。
   要点：上流の Wi-Fi SSH（binpack dropbear ポート 2222・鍵認証・
-  `zz_sshd.sh`・`portssh_key`）を用いる。N112 の 17 ステージングには
-  SSH 部品がまだ無い（2026-12-31 確認）。鍵生成・`sshd.sh`・
-  `authorized_keys`・`/bin/sh` シンボリックリンクのステージング追加は
-  未実施。成功判定は SSH root ログイン、`uname -a` Darwin 23.6.0、
-  `sysctl hw.model` → N112AP、`/portdiag/ssh/dropbear.log`・`started`
-  の確認。すべて実機未検証。
+  `zz_sshd.sh`・`portssh_key`）を用いる。N112 の 17 ステージングへの
+  SSH 部品の追加は 2026-12-31 に実施済み（`scripts/stage_xystem_17.sh`
+  §5b。鍵生成・`sshd.sh`・`authorized_keys`・`/bin/sh` シンボリックリンク。
+  `MANIFEST.json` と突き合わせ確認済み）。成功判定は SSH root ログイン、
+  `uname -a` Darwin 23.6.0、`sysctl hw.model` → N112AP、
+  `/portdiag/ssh/dropbear.log`・`started` の確認。すべて実機未検証。
