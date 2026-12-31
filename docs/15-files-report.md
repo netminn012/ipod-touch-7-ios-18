@@ -414,9 +414,14 @@ v2.1.5-procursus8）は動作する。ただしワークスペース上のファ
 `codesign -f -s - -i com.apple.thermalmonitord --entitlements bin_ents.plist
 --generate-entitlement-der` で付与する）。stock は変更しないこと。
 完成品は `build/17/thermalmonitord.17-n112-patched-signed`、SHA-256
-`947dd1e5068b56c1de17ab343f1393f469135ce093ee543c74875dd5f0f7beec`。
-検証（§4 項番 5 の 3 条件）：(a) 署名の整合性は VM 内では検証できない
-（`codesign --verify` が無いため。macOS での別途検証が必要）。
+`0bad83ef616f59cc0c6a500ee0ddc36307762cb99110be42644be4daea337007`。
+検証（§4 項番 5 の 3 条件）：(a) 署名の整合性は VM 内で検証済み
+（`scripts/verify_adhoc_signature.py`：CodeDirectory のページ単位ハッシュ
+165/165 一致、entitlements スロットハッシュ一致、ident
+`com.apple.thermalmonitord`。ad hoc 署名には Apple の信頼チェーンが無い
+ため、macOS の `codesign --verify` が追加で確認する内容は実質この範囲。
+なお最初の署名では ident が `/tmp` のファイル名（`tm17-sign`）になって
+いたため、`ldid -Icom.apple.thermalmonitord` で再署名した）。
 (b) entitlements は stock の 28 件と完全一致（diff で確認済み）。
 (c) シミュレータ `scripts/thermalmonitord_switch_sim17.py` で N112AP が
 J171 case（0x100013b74）に到達することを再確認済み。実機での到達確認も未検証。
@@ -614,8 +619,12 @@ J171 case（0x100013b74）に到達することを再確認済み。実機での
    （stock の署名は 5 ワードの変更で無効化されている。§3.5）。
    **実施済み（2026-12-31、VM 内）。** §3.8 と同じ方法（ソースビルド ldid、
    `/tmp` 上で署名してコピー）で `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`
-   を作成。SHA-256 `bd7efccb49f8e587befe6ba6801961501e43074a3044bbef00fdf81d7918cca2`。
-   検証：(a) 署名の整合性は VM 内では検証できない（macOS での別途検証が必要）。
+   を作成。SHA-256 `84b943f202b8b20eef054f217977785e7e10b0e1efe98e625a3c026b24a7f234`。
+   検証：(a) 署名の整合性は VM 内で検証済み
+   （`scripts/verify_adhoc_signature.py`：ページハッシュ 169/169 一致、
+   entitlements スロットハッシュ一致、ident `com.apple.thermalmonitord`。
+   最初の署名では ident が `/tmp` のファイル名になっていたため
+   `ldid -Icom.apple.thermalmonitord` で再署名した）。
    (b) entitlements は stock の 29 件と完全一致。(c) シミュレータ
    `scripts/thermalmonitord_switch_sim.py` で N112AP が CASE に到達することを
    再確認済み。
@@ -643,8 +652,8 @@ J171 case（0x100013b74）に到達することを再確認済み。実機での
 | `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched` | `cf1b896f02d0460d9a08688791563a211d90ed4cc7be7ee244ad549eee56ab0e` |
 | `build/17/thermalmonitord.17-stock` | `8e94d7e0c48e8a9a1b9b0e3dbd3a8ed2b08b827b05134fed258c515cf9c96cec` |
 | `build/17/thermalmonitord.17-n112-patched`（§3.8、未署名） | `8c49b1ce44c3a03c78b8b97334a37c1a0749462a3ca0732e7454731896100077` |
-| `build/17/thermalmonitord.17-n112-patched-signed`（§3.8、VM 内で署名済み） | `947dd1e5068b56c1de17ab343f1393f469135ce093ee543c74875dd5f0f7beec` |
-| `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`（§4 項番 5、VM 内で署名済み） | `bd7efccb49f8e587befe6ba6801961501e43074a3044bbef00fdf81d7918cca2` |
+| `build/17/thermalmonitord.17-n112-patched-signed`（§3.8、VM 内で署名済み） | `0bad83ef616f59cc0c6a500ee0ddc36307762cb99110be42644be4daea337007` |
+| `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`（§4 項番 5、VM 内で署名済み） | `84b943f202b8b20eef054f217977785e7e10b0e1efe98e625a3c026b24a7f234` |
 | `refs/iphone-7-7p-ios-18/artifacts/thermal monitor/D20AP-Info.plist`（§4 項番 1 のコピー元） | `0cf4315db310c76350e080313a7772c94c39b236276e8f72ec57d77b4619499d` |
 
 全 108 ファイルの SHA-256 は `logs/15-files.sha256`、イメージ 2 件は
