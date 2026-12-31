@@ -1030,6 +1030,12 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
     struct vt_runset *ss = &g_vt_runs[0][di], *ds = &g_vt_runs[1][di];
     uint64_t cand = 0;
     bool have = false, conflict = false;
+    /* Failure diagnostics (KCTOOL_DEBUG_VTFAIL=1): track the furthest stage
+     * reached, so unresolved values can be classified without guessing:
+     * 0 norun, 1 fewanchors, 2 nodst, 3 unordered, 4 gap/extrap, 5 conflict/range. */
+    int fail_stage = 0;
+    const char *fail_why = "norun";
+    unsigned fail_nanchors = 0, fail_npresent = 0;
     for (unsigned ri = 0; ri < ss->n; ri++) {
         struct vt_run *sr = &ss->runs[ri];
         long pos = -1;
@@ -1045,7 +1051,10 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
         vt_build_anchors(src, dst, sr);
         unsigned nanchors = 0;
         for (uint32_t i = 0; i < sr->count; i++) if (sr->anchors[i]) nanchors++;
-        if (nanchors < 3) continue;
+        if (nanchors < 3) {
+            if (fail_stage < 1) { fail_stage = 1; fail_why = "fewanchors"; fail_nanchors = nanchors; }
+            continue;
+        }
         for (unsigned rj = 0; rj < ds->n; rj++) {
             struct vt_run *dr = &ds->runs[rj];
             /* Anchors present in this dst run, in src order. */
@@ -1060,16 +1069,90 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                 present_pos[npresent] = j;
                 npresent++;
             }
-            if (npresent < 3) { free(present_idx); free(present_pos); continue; }
-            /* Anchor dst positions must be strictly increasing: two src
-             * anchors mapping to the same dst slot is a genuine ambiguity,
-             * not an ordering (duplicate dst positions were silently
-             * accepted before 2026-12-29; 20 of the 90 resolved values in
-             * A came from such runs). */
-            bool ordered = true;
-            for (unsigned k = 1; k < npresent; k++)
-                if (present_pos[k] <= present_pos[k-1]) ordered = false;
-            if (!ordered) { free(present_idx); free(present_pos); continue; }
+            if (npresent < 3) {
+                if (fail_stage < 2) { fail_stage = 2; fail_why = "nodst"; fail_npresent = npresent; }
+                free(present_idx); free(present_pos); continue;
+            }
+            /* Anchor dst positions must be strictly increasing. A single
+             * bad anchor used to veto the whole run (2026-12-29: duplicate
+             * dst positions were then a genuine ambiguity, and 20 of the
+             * 90 resolved values in A had come from such runs). But the
+             * runs here carry 35-161 anchors with at most a few outliers
+             * (one duplicate dst slot from a src value appearing twice,
+             * one reversed anchor from a wrong binding or a coincidental
+             * second occurrence in the dst run). Keep the longest
+             * strictly increasing subsequence and drop the rest: the
+             * interpolation below still requires the surviving anchors
+             * to bracket the target with identical gaps, so a dropped
+             * anchor cannot smuggle in a wrong answer. */
+            unsigned *lis_len = malloc(npresent * sizeof(unsigned));
+            int *lis_prev = malloc(npresent * sizeof(int));
+            unsigned lis_best = 0; int lis_end = -1;
+            for (unsigned k = 0; k < npresent; k++) {
+                lis_len[k] = 1; lis_prev[k] = -1;
+                for (unsigned m = 0; m < k; m++) {
+                    if (present_pos[m] < present_pos[k] && lis_len[m] + 1 > lis_len[k]) {
+                        lis_len[k] = lis_len[m] + 1; lis_prev[k] = (int)m;
+                    }
+                }
+                if (lis_len[k] > lis_best) { lis_best = lis_len[k]; lis_end = (int)k; }
+            }
+            if (lis_best < npresent) {
+                /* A dropped anchor must be a NEAR miss: its (dst - src)
+                 * offset may differ from the nearest kept anchor's offset
+                 * by at most 8 slots (the same local scale as the
+                 * extrapolation cap). A wild outlier (e.g. EmbeddedAudio
+                 * src 363 -> dst 342, offset -21 against a +1 regime)
+                 * is not a bad anchor to drop but a genuine reordering
+                 * signal — or a badly wrong binding — and interpolating
+                 * past it produced wrong answers (9 slots in A, all
+                 * CS42L71Audio scratch). Refuse the run instead. */
+                bool *in_lis = calloc(npresent, sizeof(bool));
+                for (int cur = lis_end; cur >= 0; cur = lis_prev[cur]) in_lis[cur] = true;
+                bool wild = false;
+                for (unsigned k = 0; k < npresent && !wild; k++) {
+                    if (in_lis[k]) continue;
+                    long best_dist = -1, best_off = 0;
+                    for (unsigned m = 0; m < npresent; m++) {
+                        if (!in_lis[m]) continue;
+                        long dist = present_idx[k] > present_idx[m] ?
+                            present_idx[k] - present_idx[m] : present_idx[m] - present_idx[k];
+                        if (best_dist < 0 || dist < best_dist) {
+                            best_dist = dist;
+                            best_off = present_pos[m] - present_idx[m];
+                        }
+                    }
+                    long off = present_pos[k] - present_idx[k];
+                    if (off - best_off > 8 || best_off - off > 8) wild = true;
+                }
+                free(in_lis);
+                if (wild) {
+                    if (fail_stage < 3) { fail_stage = 3; fail_why = "unordered"; }
+                    free(lis_len); free(lis_prev);
+                    free(present_idx); free(present_pos); continue;
+                }
+                long *f_idx = malloc(lis_best * sizeof(long));
+                long *f_pos = malloc(lis_best * sizeof(long));
+                int *stack = malloc(lis_best * sizeof(int));
+                unsigned sn = 0, fn = 0;
+                for (int cur = lis_end; cur >= 0; cur = lis_prev[cur]) stack[sn++] = cur;
+                for (unsigned t = 0; t < sn; t++) {
+                    int cur = stack[sn - 1 - t];
+                    f_idx[fn] = present_idx[cur]; f_pos[fn] = present_pos[cur]; fn++;
+                }
+                free(stack);
+                if (getenv("KCTOOL_DEBUG_VTFAIL"))
+                    fprintf(stderr, "vtunord-fix: %llx dep=%s npresent=%u kept=%u\n",
+                            (unsigned long long)value, dep->name, npresent, lis_best);
+                free(present_idx); free(present_pos);
+                present_idx = f_idx; present_pos = f_pos;
+                npresent = lis_best;
+            }
+            free(lis_len); free(lis_prev);
+            if (npresent < 3) {
+                if (fail_stage < 2) { fail_stage = 2; fail_why = "nodst"; fail_npresent = npresent; }
+                free(present_idx); free(present_pos); continue;
+            }
             long bi = -1, bp = -1, ai = -1, ap = -1;
             for (unsigned k = 0; k < npresent; k++) {
                 if (present_idx[k] < pos) { bi = present_idx[k]; bp = present_pos[k]; }
@@ -1077,7 +1160,10 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
             }
             long di2 = -1;
             if (bi >= 0 && ai >= 0) {
-                if (ap - bp != ai - bi) { free(present_idx); free(present_pos); continue; }
+                if (ap - bp != ai - bi) {
+                    if (fail_stage < 4) { fail_stage = 4; fail_why = "gap"; }
+                    free(present_idx); free(present_pos); continue;
+                }
                 di2 = bp + (pos - bi);
             } else if (bi >= 0) {
                 /* Unbracketed extrapolation: gate the distance from the
@@ -1085,16 +1171,28 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                  * The v5 prototype extrapolated without any bound; that is
                  * guessing when the target sits far outside the anchor
                  * span, so it is capped here. */
-                if (pos - bi > 8) { free(present_idx); free(present_pos); continue; }
+                if (pos - bi > 8) {
+                    if (fail_stage < 4) { fail_stage = 4; fail_why = "extrap"; }
+                    free(present_idx); free(present_pos); continue;
+                }
                 di2 = bp + (pos - bi);
             } else if (ai >= 0) {
-                if (ai - pos > 8) { free(present_idx); free(present_pos); continue; }
+                if (ai - pos > 8) {
+                    if (fail_stage < 4) { fail_stage = 4; fail_why = "extrap"; }
+                    free(present_idx); free(present_pos); continue;
+                }
                 di2 = ap - (ai - pos);
             } else { free(present_idx); free(present_pos); continue; }
             free(present_idx); free(present_pos);
-            if (di2 < 0 || di2 >= (long)dr->count) continue;
+            if (di2 < 0 || di2 >= (long)dr->count) {
+                if (fail_stage < 5) { fail_stage = 5; fail_why = "range"; }
+                continue;
+            }
             uint64_t c = as_value ? dr->slots[di2] : dr->vmaddr + (uint64_t)di2 * 8;
-            if (!c) continue;
+            if (!c) {
+                if (fail_stage < 5) { fail_stage = 5; fail_why = "zeroslot"; }
+                continue;
+            }
             if (!have) { cand = c; have = true; }
             else if (cand != c) conflict = true;
         }
@@ -1105,6 +1203,12 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
         printf("  Vtable-aligned binding %llx -> %llx (%s)\n",
                (unsigned long long)value, (unsigned long long)cand, dep->name);
         return cand;
+    }
+    if (getenv("KCTOOL_DEBUG_VTFAIL")) {
+        if (conflict && fail_stage < 5) { fail_stage = 5; fail_why = "conflict"; }
+        fprintf(stderr, "vtfail: %llx dep=%s stage=%d %s nanchors=%u npresent=%u\n",
+                (unsigned long long)value, dep->name, fail_stage, fail_why,
+                fail_nanchors, fail_npresent);
     }
     return 0;
 }

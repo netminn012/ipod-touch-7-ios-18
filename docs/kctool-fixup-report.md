@@ -279,3 +279,164 @@ Required fixes per the review: add `STR x` to `pagepair()`/`pair_target()`/`buil
 - New counts: A 105 unique / 178 lines (was 102/126), B 30 unique / 46 lines (was 42/58). The A regression is confined to CS42L71Audio (iPhone 7-only, not an N112 target) + 1 UART extrapolation.
 - Report corrections applied: 92/92 → 30/30 unique (81/81 slots); 'no ADRP xref' claim removed; runA4 analysis fixed (8 baseline + 1 shadowed; 6 valid hits dropped by runA5); multi_proto 24/114 → 21/94/23; line count 2,028 → 2,051 → 2,506; commit status updated.
 - NOT done (review items left open): replace `verify_vt5.py` with a direct `prebuilt.im4p.decompressed` verifier (circularity documented, not fixed); `build_vt_runs()` backing bounds check; hoist the inner-loop `malloc`/`free` in `match_vtable()`; replace scalar `g_skip_consumer`; flush `stdout` before `stderr`.
+
+---
+
+## Fixup continuation (2027-01-01) — vtable LIS repair
+
+Work done overnight 2026-12-31 → 2027-01-01, VM-only. Baseline re-verified
+byte-identically first (`verify-a8` == `verify-a7` SHA-256
+`8fbc89ca…`, `verify-b7` == `verify-b6` `1e34c652…`; A 105 unique / 178
+lines, B 30 unique / 46 lines; logs `runA8.log`, `runB7.log`).
+
+### A reliable oracle: `truth_v2.py` (KASLR-slot truth)
+
+`build/scratch/truth_v2.py` maps every KASLR slot (382,069 in kc17) to its
+(kext, seg, off), reads the prebuilt word AND the kctool word at the same
+slot, and aggregates per target set. Results: A 12,474 target slots
+(8,695 agree, 178 unresolved, 3,395 disagree, 206 prebuilt-zero); B 7,318
+slots (5,795 agree, 46 unresolved, 1,272 disagree, 205 prebuilt-zero).
+The disagreements are placement artifacts, not kctool errors: dep kexts sit
+at identical addresses in donor and prebuilt, but grafted kexts are placed
+differently by the two tools and our kctool repacks segments (different
+internal offsets — e.g. D2333PMU `__TEXT_EXEC` offset 0x6580 in kc17 and
+prebuilt, 0x1e40 in our output), the kernel is shifted between kc17 and
+donor/prebuilt, and self/cross-target pointers legitimately differ. A
+per-segment placement-adjusted check found **zero** slots where the
+prebuilt matched its placement expectation but kctool did not. The
+prebuilt itself has 206 zero slots in A (it left them unresolved too), so
+it is not a complete oracle — but for the *unresolved* values (all dep
+pointers, dep addresses identical in donor/prebuilt) its per-slot word is
+valid truth: A 100 single-truth / 5 multi-truth of 105; B 26 / 4 of 30.
+Files: `truth_v2_A.json`, `truth_v2_B.json`, `truth_v2.py`.
+
+### Failure classification (`KCTOOL_DEBUG_VTFAIL`)
+
+Instrumented `match_vtable` with a failure-stage tracker (0 norun / 1
+fewanchors / 2 nodst / 3 unordered / 4 gap-extrap / 5 conflict-range),
+emitted as `vtfail:` lines. Baseline classification of the unresolved
+values — A: norun 29, fewanchors 9, unordered 44, extrap 1, gap 7,
+conflict 12, range 2, zeroslot 1; B: norun 18, fewanchors 3, unordered 6,
+conflict 3. All 105/30 unresolved values reach `match_vtable` in phase 2.
+
+### Tried and REVERTED: match_function nearby-window anchor (v2c)
+
+Python prototype `mf_proto.py` replicated `match_function` exactly (V0: 0
+correct / 0 wrong / 57 abstain on single-truth N112-relevant code values —
+sanity: matches C) and tested variants. The nearby-window anchor (anchor
+from a window within ±16 words of the pointer, strict agreement across all
+candidates/windows) measured 3 correct / 0 wrong on A-N112 and 2 / 0 on B.
+Ported to C — but the C run fired on 22 values in A, of which only 8
+matched truth and **14 were wrong**, and 2 previously-resolved slots
+regressed to 0 (wrong early bindings poisoning vtable anchors). The
+prototype's 3/3 was a biased-subset artifact: it only evaluated values
+already in the unresolved set, while the C fallback also fires for
+already-resolved values (where it overrides correct later mechanisms) and
+is wrong even for unresolved values (8 OK / 7 WRONG among the 15
+previously-unresolved it fired for). Root cause: the offset translation
+(`idx - s`) assumes no insertion/deletion between the anchor window and
+the pointer; when the dst function changed shape there, all nearby windows
+agree on the same wrong answer, so the strict-agreement rule cannot catch
+it. **Reverted in full; baseline restored byte-identically**
+(`verify-a11` == `verify-a8`, `verify-b10` == `verify-b7`). The
+distinct-result counting fix (V1) also measured 0/0/57 — the ambiguity is
+real disagreement, not agreement miscounted. Score-top tiebreak measured
+4 correct / 11 wrong (B) — rejected. Function-order rank tiebreak measured
+8/15 (B) exact matches — rejected as a sole rule (the truth's dst function
+is norm-identical to the src function in only 1/15 cases; the dst function
+is typically 1 word longer, e.g. an extra `ADD x8, x8, #0x10` the 18.7
+compiler emits). Files: `mf_proto.py`, `mf_proto_A.json`,
+`mf_proto_B.json`, `order_proto.py`, `rankwin_proto.py`.
+
+### Implemented: vtable-anchor LIS repair + wild-outlier gate
+
+The `unordered` class (44 A / 6 B) was, on inspection, almost always a
+single bad anchor in a 35–161 anchor run: one duplicate dst slot (a src
+value appearing twice) or one reversed anchor, with the rest perfectly
+ordered (e.g. IOMikeyBusFamily: 105 anchors, exactly one duplicate at
+432:435/433:435). `match_vtable` now keeps the **longest strictly
+increasing subsequence** of anchor dst positions instead of rejecting the
+whole run; the gap check, extrapolation cap (≤ 8), and cross-run agreement
+check are unchanged. A second guard: a dropped anchor whose (dst − src)
+offset differs from its nearest kept anchor's offset by more than 8 slots
+is a wild outlier (genuine reordering signal or badly wrong binding, not a
+near miss) and the run is refused instead. Measured discriminator:
+correct repairs drop anchors with offset deviation ≤ 3; the wrong ones had
+deviation 22 (EmbeddedAudio src 363 → dst 342, offset −21 against a +1
+regime).
+
+### Results — before / after (this session)
+
+| Verification | Before (2026-12-31 baseline) | After (LIS + gate) | Change |
+|---|---|---|---|
+| A — 13 targets | 105 unique / 178 lines | **78 unique / 97 lines** | −27 unique, −81 lines; 28 values resolved, 1 wrong-answer removed (see below) |
+| A, N112-relevant only | 53 unique | **47 unique** | −6 |
+| B — N112, 10 targets | 30 unique / 46 lines | **24 unique / 37 lines** | −6 unique, −9 lines; 6 values resolved, 0 regressions |
+
+Phase 2: A `299 deferred, 202 resolved, 97 still unresolved` (was 121/178);
+B `60 deferred, 23 resolved, 37 still unresolved` (was 14/46).
+`verify-a15` sha256 `136643a1f01f78af3d73a57207ec90407838bfc3d18c56843f585705ef700125`,
+`verify-b14` sha256 `2a4c168648dec7406d541496ab96217e6725e143fdf18277d16cb8c7d2b947f2`.
+Clean mode still refuses output: exit 1, no file written (re-checked
+2027-01-01).
+
+Slot-level verification against the prebuilt (KASLR-slot identity):
+B — 9 newly resolved slots, **9 correct / 0 wrong / 0 regressed**.
+A — 82 newly resolved slots, **81 correct / 1 wrong / 1 regressed-to-zero**.
+The 1 wrong slot is `AppleCS42L71Audio scratch+3728` (src
+`0xfffffff005e06528`, ARMIISAudio): kctool `0xfffffff005bb1098`
+(IOAudio2Family) vs prebuilt `0xfffffff005d5e348` (ARMIISAudio) — a
+duplicate-anchor edge case: the dropped duplicate sat before the target,
+so the interpolation is off by one slot, and the gate's offset-deviation
+check (deviation 1) cannot see it. It is confined to CS42L71Audio
+(iPhone 7-only, not an N112 target); the B run is unaffected. The 1
+regressed-to-zero slot is `0xfffffff005e06ed8`, whose old answer
+(`0xfffffff0078009d8`, owner None) was itself wrong against truth
+(`0xfffffff005d54c2c`, AppleARMIISAudio) — a wrong answer removed, not a
+regression in correctness. Without the gate, the LIS gave 83 correct / 9
+wrong in A; the gate removed 8 of the 9 wrong at the cost of 2 correct
+slots.
+
+Resolved by the LIS in B (6 values): `0xfffffff005c34110`,
+`0xfffffff005eaa858`, `0xfffffff005eaaa04`, `0xfffffff005eaaa3c`,
+`0xfffffff006d37778`, `0xfffffff006dccc60` (IOAccessoryManager ×4,
+AppleIISController ×2). The `unordered` stage is now 0 in both runs.
+
+### What remains (after LIS + gate)
+
+| Class (vtfail stage) | A (68) | B (24) | Note |
+|---|---|---|---|
+| norun (0) | 29 | 18 | Value in no src vt_run; vtable alignment cannot help. Mostly code pointers failing `match_function` on ambiguity (16/24 in B) or data pointers. The contextual disambiguation (check each anchoring candidate's BL/ADRP targets against the bindings cache) is the identified next mechanism — not yet prototyped. |
+| fewanchors (1) | 9 | 3 | Only 1 value has 2 anchors (`0xfffffff006cd2518`, AppleARMPlatform); the rest have 0. `min_anchors=2` can help at most 1 value; not attempted (v3 stage measured it same-as-3). |
+| gap (4) | 7 | 0 | Bracketed but anchor gaps differ. The v6 global interpolation got 5 wrong; a stricter variant is untested. |
+| conflict (5) | 16 | 3 | Multiple (src run, dst run) pairs disagree. Grew 12 → 16 in A because LIS-unblocked runs now reach this stage. |
+| extrap (4) / range (5) / zeroslot (5) | 1 / 5 / 1 | 0 | — |
+
+Also still open from §3/§6: the `0xfffffff007ad65b8` `match_code` ADRP
+mapping bug (1 value, both xrefs present); the 3 missing kexts (§4);
+unsigned im4p (§5).
+
+### Files (this session)
+
+- Modified: `tools/kc-tool/kctool.c` — `KCTOOL_DEBUG_VTFAIL` failure-stage
+  tracking + `vtunord-fix` logging, vtable-anchor LIS repair with the
+  wild-outlier gate (offset deviation > 8 refuses the run). The
+  `KCTOOL_DEBUG_MF` diagnostics and the `mf2:` fallback code are gone
+  (fallback reverted). Builds clean with `-Werror`.
+- Outputs: `build/scratch/verify-a15`, `verify-b14` (see SHAs above); logs
+  `runA15.log`, `runB14.log`, `runA15.err`, `runB14.err`; unresolved lists
+  `unres_A15.json`, `unres_B15.json`; failure tables `vtfail_A14.json`,
+  `vtfail_B14.json` (note: `vtfail_A14.json`/`vtfail_B14.json` were written
+  from the `runA14vt.log`/`runB13vt.log` runs, same binary as a15/b14).
+- Prototypes and oracle: `build/scratch/truth_v2.py`,
+  `truth_v2_A.json`, `truth_v2_B.json`, `mf_proto.py`, `mf_proto_A.json`,
+  `mf_proto_B.json`, `order_proto.py`, `rankwin_proto.py`,
+  `vtfail_summary.json`, `runA9vtfail.log`, `runB8vtfail.log`,
+  `runA12vt.log`, `runB11vt.log`, `segmaps.pkl`.
+- Intermediate outputs kept for comparison: `verify-a8`/`verify-b7`
+  (baseline re-verification), `verify-a9`/`verify-b8` (VTFAIL build, same
+  as baseline), `verify-a10`/`verify-b9` (reverted mf fallback — A10
+  contains its 14 wrong answers, kept as evidence of the failure mode),
+  `verify-a13`/`verify-b12` (ungated LIS — A13 contains its 9 wrong
+  slots), `verify-a14`/`verify-b13` (same binary as a15/b14, VTFAIL run).
+- Committed locally (see git log); nothing pushed.
