@@ -228,6 +228,30 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
 （他のパッチ済み userland ファイルと同様）。署名までは本ワークストリーム
 では行っていない。
 
+### 3.6 ad hoc 再署名の試行（2026-12-31）— VM 内では実行不能
+
+署名済みバイナリは生成できていない。`thermalmonitord.18-n112-patched`
+は未署名のまま（SHA-256 `cf1b896f02d0460d9a08688791563a211d90ed4cc7be7ee244ad549eee56ab0e`、
+試行開始時に再確認し変更なし）。VM 内で署名手段が無いことが判明したため、
+署名はユーザーの PC 側（Ubuntu USB 環境）で行う（§4 item 5 の手順）。
+
+- リポジトリ内には `ldid` がある（`tools/legacy-kit/bin/linux/x86_64/ldid`、
+  Link Identity Editor v2.1.5-procursus7、静的リンク ELF。ソースも
+  `tools/ldid/` にある）。しかし VM の実行時リスクチェックにより、この
+  バイナリの実行・ビルドはブロックされ、VM 内では使えない。
+- Ubuntu 24.04（noble）の apt リポジトリには `ldid` / `zsign` /
+  `codesign` / `apple-codesign` が存在しない（2026-12-31 に
+  `apt-cache search` で確認。apt リストは取得済み）。
+- `ipsw` はこの VM には未インストール（`which ipsw` で不在を確認）。
+  リポジトリ内の `tools/legacy-kit/bin/linux/x86_64/ipsw` も上記と
+  同じ理由で VM 内では実行できない。
+- `tools/cctools-port/` には `codesign_allocate` しか無く、署名は作れない
+  （`tools/cctools-port/TOOLS.md`）。
+- 上流の Linux 代替手段の指定：`docs/iphone7-ios18-adaptation.md` L172
+  は run.tool（macOS 専用：hdiutil／PlistBuddy／codesign）の Linux 移植に
+  あたり代替ツールとして「ldid 等」を挙げている。ldid が正規の手段である
+  ことに変わりはない。問題は VM 内での実行可否のみ。
+
 ## 4. 未解決事項（open items）
 
 1. **thermal の UPO 値が無い（最重要）。** N112 の 15.8.8
@@ -304,9 +328,41 @@ Mach-O としても正常にパースできる（`ipsw macho info` で 48 コマ
    `hasFlash: True` / `hasTorch: True` と読める。iPod touch 7 の背面に
    LED フラッシュは無いとされる。camfix / setup17 適用時にこのフラグが
    どう扱われるか確認すること（plist の記載をそのまま報告する。断定しない）。
-5. **thermalmonitord の再署名。** §3.5 のとおり。オーバーレイ組み込み時に
-   ad hoc 再署名すること。`thermalmonitord.18-n112-patched` は未署名のまま
-   置いてある。
+5. **thermalmonitord の再署名。** §3.5–3.6 のとおり。VM 内では署名手段が
+   無いため、オーバーレイ組み込み前にユーザーの PC 側（Ubuntu USB 環境）
+   で ad hoc 再署名すること。`thermalmonitord.18-n112-patched` は未署名の
+   まま置いてある。手順：
+   1. 環境：ユーザーの Ubuntu USB（永続 Ubuntu デスクトップ。2026-12-31
+      決定）または macOS。VM 内では行わない（§3.6）。
+   2. ツール：ldid。入手経路：(a) ソースからビルド
+      （github.com/ProcursusTeam/ldid。検証可能な経路）、(b) リポジトリ内の
+      プリビルト `tools/legacy-kit/bin/linux/x86_64/ldid`
+      （v2.1.5-procursus7）。Ubuntu の apt には ldid は無い。
+      macOS では上流と同じ `codesign -f -s - <binary>` でもよい
+      （`docs/iphone7-ios18-adaptation.md` L21、L172）。
+   3. 元ファイルは変更しないこと。コピーを作って署名する：
+      `cp build/15-files/thermalmonitord/thermalmonitord.18-n112-patched /tmp/thermalmonitord.18-n112-patched-signed`
+      → `ldid -S /tmp/thermalmonitord.18-n112-patched-signed`
+      （ad hoc。entitlements ファイルは付けない。thermalmonitord に
+      entitlements は不要 — iPhone 7 の thermalfix
+      （`refs/iphone-7-7p-ios-18/tools/thermalfix/`）はパッチのみで
+      entitlements を付けていない）。stock は
+      `thermalmonitord.18-stock` として保持済み（上流の `.orig` 慣行と
+      同じ。`docs/iphone7-ios18-adaptation.md` L44）。
+   4. 完成品は `build/15-files/thermalmonitord/thermalmonitord.18-n112-patched-signed`
+      として VM に戻す。
+   5. 検証（署名後に行うこと）：
+      - `ldid -e` / `otool -l` / `ipsw macho info` で LC_CODE_SIGNATURE
+        の存在を確認する。
+      - 5 ワードが intact であること：`scripts/thermalmonitord_switch_sim.py
+        <signed-binary>`（引数にバイナリのパスを取る）で N112AP が CASE に
+        到達することを再確認する。`scripts/thermalmonitord_hash.py` で
+        ハッシュ再現も行う。
+      - 注意：署名でファイル全体の SHA-256 は変わる（署名 blob の追加＋
+        LC_CODE_SIGNATURE）。検証はファイル全体のハッシュ比較ではなく
+        5 ワード／__TEXT の比較で行うこと。
+   未署名の patched バイナリをデバイスに置いた場合の動作は未検証。
+   （stock の署名は 5 ワードの変更で無効化されている。§3.5）。
 6. **15-files 以外の 18 側オーバーレイ部品は本レポートの対象外。**
    SE 2 ファイル、EventTimingProfiles、fairplayd H2、ModuleACM /
    lockdownd パッチ等は別ワークストリーム（`docs/se2-overlay-list.md`
@@ -360,6 +416,8 @@ UDIF 展開ツールは `tools/dmg-extract/`（`tools/dmg-extract/main.go`、
    実測で確認（§3.3）。
 8. `scripts/patch_thermalmonitord18_n112.py` でパッチを生成し、
    5 ワード差分と patched シミュレーションで検証（§3.4–3.5）。
+9. ad hoc 再署名を試行（2026-12-31）。VM 内に署名手段が無いことを確認
+   し、署名は行わず PC 側手順を §4 item 5 に記録（§3.6）。
 
 触っていないもの：`build/devicetree/`、`docs/devicetree-report.md`、
 `docs/dt-add-port.md`、`docs/NEXT_STEPS.md`、`docs/PROGRESS.md`。
