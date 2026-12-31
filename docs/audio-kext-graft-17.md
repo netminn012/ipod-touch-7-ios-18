@@ -71,4 +71,49 @@ A second agent is concurrently improving kctool.c. Poll `git log` for new
 kctool commits every 20 minutes for up to ~4 hours (until ~06:20 JST),
 rebuild from the newest commit, and retry. Results are appended below.
 
-## Attempt 2+ — (pending)
+## Attempt 2 — 2027-01-01 ~03:18 JST (kctool commit a70e1bf)
+
+The fixup agent committed `a70e1bf` ("vtable-anchor LIS repair with
+wild-outlier gate", 136 lines in kctool.c) while attempt 1's poll loop
+was running; the loop itself was killed (SIGTERM, ~03:16 JST, cause
+unknown — likely a VM replacement) before its first 20-minute check,
+so this retry was run manually from the new commit.
+
+Results (`graft-audio-try2.log`): **identical to attempt 1** — Phase 2
+104 deferred, 29 resolved, 75 still unresolved (49 unique), same 49
+values, and the try-2 output is byte-identical to try 1 (SHA-256
+`a9b7e139…`). The LIS repair improved verification A (105→78 unique /
+178→97 lines) and B (30→24 / 46→37) but changed nothing for the audio
+graft: the audio values fail in a different class than the anchor-ordering
+bug that commit fixed.
+
+### Failure classification (KCTOOL_DEBUG_VTFAIL=1)
+
+A diagnostic run (`graft-audio-vtfail.log`) with the new commit's
+failure-stage diagnostics classifies all 49 unresolved values (every
+one reaches `match_vtable` and fails there):
+
+| Furthest stage reached | Count | Meaning |
+|---|---|---|
+| 3 `unordered` | 37 | anchors present in the dst run (≥3) but not in src order — the order/LIS check rejects them |
+| 5 `conflict` | 7 | multiple runs give disagreeing candidates |
+| 0 `norun` | 4 | value is not in any detected src vt run |
+| 1 `fewanchors` | 1 | the src run has < 3 anchors |
+
+By dependency: AppleEmbeddedAudio 41, IOHIDFamily 4,
+AppleCSEmbeddedAudio 2, IOMikeyBusFamily 1, AppleARMIISAudio 1
+(138 of 153 vtfail attempts are AppleEmbeddedAudio).
+
+What would unblock the graft: a fix for stage-3 `unordered` in
+AppleEmbeddedAudio above all (37/49) — order-tolerant interpolation,
+per-table run splitting, or `match_function`-based resolution for these
+functions — plus conflict tie-breaking (7), run detection covering the
+4 `norun` values, and the 1 `fewanchors` case. The Darwin 21→23
+AppleEmbeddedAudio vtable layout differs enough that anchor order
+breaks; this is a distinct sub-problem from the LIS bug fixed in
+a70e1bf, not the same failure.
+
+## Attempt 3+ — polling continues (until ~06:20 JST)
+
+The poll loop was relaunched after attempt 2 with base commit a70e1bf.
+Results are appended below.
