@@ -226,20 +226,31 @@ A gate events (720), measuring SELECTIVITY only:
 | (c) (a) + max deviation ≤200 | 15,720/15,720 | 636/720 |
 | (d) (a) + LIS length ≥100 | 15,720/15,720 | 636/720 |
 | (e) (a) + kept anchors both sides | 15,720/15,720 | 36/720 (16/28) |
+| **(f) (b) + dst-contiguous + kept anchors both sides** | **15,720/15,720 (37/37)** | **0/720 (0/28)** |
 
-Only (b) separates cleanly. Criteria (a), (c), (d) would unblock the
-1-excluded events that produced the 8 wrong A answers — rejected.
-Deviation magnitude does NOT separate good from bad (audio 155 sits
-between A's 20/21 and 271).
+(b) and (f) separate cleanly. The code implements (f): the tightened
+predicate also requires dst adjacency (same offset) and bracketing by
+kept anchors, which every recorded audio event satisfies and no A event
+does. Criteria (a), (c), (d) would unblock the 1-excluded events that
+produced the 8 wrong A answers — rejected. Deviation magnitude does NOT
+separate good from bad (audio 155 sits between A's 20/21 and 271).
 
 The fix (in `match_vtable`, `tools/kc-tool/kctool.c`, ~25 lines): when
 the wild-outlier gate fires, count the LIS-dropped anchors; if there are
-exactly two and they are adjacent in src_idx (a single contiguous
-block), the pair is a small block of methods that moved together between
-versions — proceed with the LIS subset instead of refusing. A single
-dropped anchor, or two non-adjacent ones, still refuses. The gap,
-extrapolation, corroboration and cross-run agreement checks below still
-guard the interpolated answer. Prototype first in a scratch copy
+exactly two, adjacent in src_idx AND in dst_pos (same offset, so a
+single contiguous block) and bracketed by kept anchors on both sides,
+the pair is consistent with a small block of methods that moved together
+between versions — one possible interpretation, unverified (the apparent
+reordering is itself unverified, see above) — proceed with the LIS
+subset instead of refusing. A single dropped anchor, two non-adjacent
+ones, or a pair whose dst positions are not adjacent still refuses. The
+gap, extrapolation, corroboration and cross-run agreement checks below
+still guard the interpolated answer. The predicate was tightened after
+the Codex try-4 review (`~/workspace/ipod18-review-codex-try4.md`,
+NEEDS FIXES): the original version tested src adjacency only, which does
+not establish a moved block and also applies at run boundaries. The
+tightened version reproduces try-4 byte-identically (see Results).
+Prototype first in a scratch copy
 (`build/scratch/kctool-graft/kctool-relax.c`); the ported
 `tools/kc-tool/kctool.c` reproduces the scratch output byte-identically.
 
@@ -262,15 +273,24 @@ guard the interpolated answer. Prototype first in a scratch copy
   verify-b15** (SHA-256 `2a4c1686…`, 9/9 correct preserved). 0 wrong
   answers, 0 regressions — exactly as the criterion simulation predicted
   (A has zero exactly-2-adjacent events, B has zero gate events).
+  After the review fix (tightened predicate, see below) the graft, A and
+  B were re-run with the new kctool: graft output byte-identical to
+  try-4 (SHA-256 `7c8b9188…`, Phase 2 77/27), A byte-identical to
+  verify-a16, B byte-identical to verify-b15, `check_scratch3728.py`
+  PASS on the new A output, clean mode still rc=1 with no file.
 
 ### Caveat
 
 There is NO independent ground truth for the 24 newly resolved audio
-answers (truth-37: all 37 unknown). They pass every internal guard
-(gap, extrapolation, corroboration — each answer lands in
-AppleEmbeddedAudio — cross-run agreement) and land in the correct
-kext + segment with consistent spacing, but the interpolation itself is
-not externally validated. The output remains diagnostic-only.
+answers (truth-37: all 37 unknown). The 22 vtable-interpolated answers
+pass the vtable guards (gap, extrapolation, corroboration, cross-run
+agreement — each lands in AppleEmbeddedAudio). The 2 data values
+(`006e420a8`, `006e42c90`) resolved via the Private/Base-ABI path instead
+and do NOT pass through `match_vtable`, so the vtable guards do not apply
+to them; their guards are `resolve_private`'s exact-match checks. All 24
+land in the correct kext + segment with consistent spacing, but the
+interpolation itself is not externally validated. The output remains
+diagnostic-only.
 
 ### Remaining 22 (re-measured with KCTOOL_DEBUG_VTFAIL=1)
 
@@ -297,10 +317,17 @@ extension — the d8e160c precedent resolved 3 of 7 conflicts), the 4
 
 **BLOCKED — 22 unique values / 27 slots (was 46 / 72).** The `unordered`
 wall is fully broken (37 → 0 at stage 3) by the paired-move gate
-exemption, with 0 wrong answers and 0 regressions against A (86/0/0)
-and B (9/9). Monotonic improvement across four attempts (49 → 46 → 22
-unique). Every output so far is diagnostic-only (unresolved slots
-substituted with 0), not bootable.
+exemption (tightened after the Codex try-4 review: src+dst adjacency,
+same offset, bracketed by kept anchors), with 0 wrong answers and 0
+regressions against A (86/0/0) and B (9/9). Monotonic improvement across
+four attempts (49 → 46 → 22 unique). Every output so far is
+diagnostic-only (unresolved slots substituted with 0), not bootable.
+
+Residual limitation, unchanged by the review fix: the 24 newly resolved
+bindings still have no independent ground truth (truth-37 all UNKNOWN).
+The tightened predicate narrows the heuristic's false-positive surface
+— it now tests what the "moved block" rationale actually claims — but
+segment membership and spacing are plausibility, not identity.
 
 No further polling: per the parent's 04:05 JST instruction the poll loop
 was stopped and not restarted. Any future retry is a fresh manual run

@@ -1146,30 +1146,44 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                     long off = present_pos[k] - present_idx[k];
                     if (off - best_off > 8 || best_off - off > 8) wild = true;
                 }
-                /* Paired-move exemption (2027-01-01 audio graft): if the LIS
-                 * drops exactly two anchors and they are adjacent in the src
-                 * run (a single contiguous block), the pair is a small block
-                 * of methods that moved together between versions, not a
-                 * misaligned run -- proceed with the LIS subset. A single
-                 * dropped anchor, or two non-adjacent ones, still refuses:
-                 * in verification A the 8 wrong ungated answers came from
-                 * pairs with 1 dropped anchor (dev 21) or 2 non-adjacent
-                 * dropped anchors (dev 271), and A has zero events with
-                 * exactly-2-adjacent dropped anchors, so this exemption
-                 * changes nothing in A and nothing in B (no gate events).
-                 * The gap, extrapolation, corroboration and cross-run
-                 * agreement checks below still guard the interpolated
-                 * answer. */
+                /* Paired-move exemption (2027-01-01 audio graft, tightened
+                 * after review): if the LIS drops exactly two anchors and
+                 * they are adjacent in BOTH src and dst (so the same
+                 * offset: a single contiguous block) and are bracketed by
+                 * kept anchors on both sides, the pair is consistent with
+                 * a small block of methods that moved together between
+                 * versions -- proceed with the LIS subset. Source adjacency
+                 * alone does not establish a moved block, and an
+                 * unbracketed pair at a run edge would make the
+                 * interpolation an extrapolation. A single dropped anchor,
+                 * two non-adjacent ones, or a pair whose dst positions are
+                 * not adjacent still refuses: in verification A the 8 wrong
+                 * ungated answers came from pairs with 1 dropped anchor
+                 * (dev 21) or 2 non-adjacent dropped anchors (dev 271),
+                 * and A has zero events with exactly-2-adjacent dropped
+                 * anchors, so this exemption changes nothing in A and
+                 * nothing in B (no gate events). The gap, extrapolation,
+                 * corroboration and cross-run agreement checks below still
+                 * guard the interpolated answer. This remains a heuristic:
+                 * the accepted bindings have no independent ground truth. */
                 if (wild) {
                     unsigned ndropped = 0;
-                    long first_idx = -1, second_idx = -1;
+                    long first_idx = -1, second_idx = -1, first_pos = -1, second_pos = -1;
+                    bool kept_below = false, kept_above = false;
                     for (unsigned k = 0; k < npresent; k++) {
-                        if (in_lis[k]) continue;
-                        if (ndropped == 0) first_idx = present_idx[k];
-                        else if (ndropped == 1) second_idx = present_idx[k];
+                        if (in_lis[k]) {
+                            if (ndropped == 0) kept_below = true;
+                            else if (ndropped == 2) kept_above = true;
+                            continue;
+                        }
+                        if (ndropped == 0) { first_idx = present_idx[k]; first_pos = present_pos[k]; }
+                        else if (ndropped == 1) { second_idx = present_idx[k]; second_pos = present_pos[k]; }
                         ndropped++;
                     }
-                    if (ndropped == 2 && second_idx - first_idx == 1) wild = false;
+                    if (ndropped == 2 && second_idx - first_idx == 1 &&
+                        first_pos >= 0 && second_pos - first_pos == 1 &&
+                        kept_below && kept_above)
+                        wild = false;
                 }
                 free(in_lis);
                 if (wild) {
