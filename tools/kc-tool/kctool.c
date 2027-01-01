@@ -1146,6 +1146,31 @@ static uint64_t match_vtable(struct kernel *src, struct kernel *dst, struct depe
                     long off = present_pos[k] - present_idx[k];
                     if (off - best_off > 8 || best_off - off > 8) wild = true;
                 }
+                /* Paired-move exemption (2027-01-01 audio graft): if the LIS
+                 * drops exactly two anchors and they are adjacent in the src
+                 * run (a single contiguous block), the pair is a small block
+                 * of methods that moved together between versions, not a
+                 * misaligned run -- proceed with the LIS subset. A single
+                 * dropped anchor, or two non-adjacent ones, still refuses:
+                 * in verification A the 8 wrong ungated answers came from
+                 * pairs with 1 dropped anchor (dev 21) or 2 non-adjacent
+                 * dropped anchors (dev 271), and A has zero events with
+                 * exactly-2-adjacent dropped anchors, so this exemption
+                 * changes nothing in A and nothing in B (no gate events).
+                 * The gap, extrapolation, corroboration and cross-run
+                 * agreement checks below still guard the interpolated
+                 * answer. */
+                if (wild) {
+                    unsigned ndropped = 0;
+                    long first_idx = -1, second_idx = -1;
+                    for (unsigned k = 0; k < npresent; k++) {
+                        if (in_lis[k]) continue;
+                        if (ndropped == 0) first_idx = present_idx[k];
+                        else if (ndropped == 1) second_idx = present_idx[k];
+                        ndropped++;
+                    }
+                    if (ndropped == 2 && second_idx - first_idx == 1) wild = false;
+                }
                 free(in_lis);
                 if (wild) {
                     if (fail_stage < 3) { fail_stage = 3; fail_why = "unordered"; }

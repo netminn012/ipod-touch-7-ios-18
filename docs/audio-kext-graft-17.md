@@ -171,19 +171,136 @@ Results (`graft-audio-try3.log`): **progress, still blocked.**
   (SHA-256 `a9b7e139…`, from attempts 1–2) was NOT overwritten with the
   try-3 output; try-3's output stays in the graft scratch dir.
 
-## Final status (2027-01-01 ~04:10 JST)
+## Attempt 4 — 2027-01-01 ~10:20–10:45 JST (paired-move gate exemption) — WALL BROKEN, STILL BLOCKED
 
-**BLOCKED — 46 unique values / 72 slots.** Three attempts, monotonic
-improvement (49 → 46 unique), but the graft is not clean and every output
-so far is diagnostic-only (unresolved slots substituted with 0), not
-bootable.
+The `unordered` wall (37 values, all AppleEmbeddedAudio) is broken. The
+gate no longer refuses anything in this graft; 24 of the 37 resolved.
+The graft is still formally BLOCKED — 22 unique values / 27 slots remain,
+failing at later stages (see the re-measured breakdown below).
 
-What would unblock it: the stage-3 `unordered` wall in AppleEmbeddedAudio
-(37/46) remains the main item — the d8e160c change resolved 3 of 7
-`conflict` values and nothing in `unordered`, so the gate/anchor-order
-problem identified in attempt 2 is still the blocker, along with the 4
-remaining IOHIDFamily `conflict` values, 4 `norun` values, and 1
-`fewanchors` value.
+### How the gate rejects the 37 — evidence
+
+Instrumented rebuilds (scratch copies only, `build/scratch/kctool-graft/`):
+gate trace (`KCTOOL_DEBUG_GATE`, `graft-audio-gate.err`, 15,768 `gate:`
+events, summarized in `gate-summary-37.json`) and match_code window-size
+trace (`KCTOOL_DEBUG_MC`). Findings:
+
+- Across all 15,720 gate events for the 37 values there are exactly **2
+  distinct excluded anchors**, both established by `match_code` (window
+  sizes 32 and 16 words): src `0xfffffff005f4c4c0` → dst
+  `0xfffffff005e2143c` (src_idx 350 → dst_pos 199) and src
+  `0xfffffff005f4c394` → dst `0xfffffff005e21310` (src_idx 351 →
+  dst_pos 200). No symbols at any of the 4 addresses (outer LC_SYMTAB).
+  Kept-anchor offset regime ≈ +4, so the deviation is ~155 slots.
+- The kept-anchor offset is NOT uniform: it steps 0 (19 anchors), +3
+  (26), +4 (76), +2 (4) across the src run — a staircase, not a single
+  shift. Whether the 155-slot deviation is a genuine reordering remains
+  unverified (no ground truth for any of the 37: `truth-37.md` reports
+  all 37 UNKNOWN — no exact/preceding symbols, no unique agreeing
+  64-byte normalized window).
+- In verification A the gate fires on 28 values / 720 events: 636 events
+  with exactly 1 excluded anchor (deviation 20 or 21) and 84 events with
+  exactly 2 excluded NON-adjacent anchors (deviation 271). B has ZERO
+  gate events — a gate-only change cannot affect B.
+- The 9 real wrong answers in ungated A (a13 vs truth oracle
+  `build/scratch/slotcheck.py`): `0xfffffff005e06528` (the known +3728
+  scratch slot, CS42L71Audio) plus 8 AppleCS42L71Audio scratch slots
+  (`005e26c98`, `005e27c2c`, `005e27e48`, `005e28958`, `005e28c4c`,
+  `005e28e28`, `005e29004`, `005e291e0`). The 8 have gate events with
+  1 excluded anchor (dev 21, 20 events each) or 2 non-adjacent excluded
+  anchors (devs 21, 271, 4 events each). The +3728 value has NO gate
+  events — it resolved wrongly through a pair where the gate never fired
+  and was fixed by the d8e160c corroboration check, not the gate.
+
+### The fix — criterion (b): exactly 2 excluded, adjacent
+
+A Python criterion simulation (`build/scratch/gate_criterion_sim.py`,
+results in `build/scratch/gate_criterion_result.md`) tested five
+gate-relaxation criteria against the audio gate events (15,720) and the
+A gate events (720), measuring SELECTIVITY only:
+
+| Criterion | Audio events unblocked | A events unblocked |
+|---|---:|---:|
+| (a) ≤2 excluded, contiguous | 15,720/15,720 (37/37 values) | 636/720 (28/28 values) |
+| **(b) exactly 2 excluded, contiguous** | **15,720/15,720 (37/37)** | **0/720 (0/28)** |
+| (c) (a) + max deviation ≤200 | 15,720/15,720 | 636/720 |
+| (d) (a) + LIS length ≥100 | 15,720/15,720 | 636/720 |
+| (e) (a) + kept anchors both sides | 15,720/15,720 | 36/720 (16/28) |
+
+Only (b) separates cleanly. Criteria (a), (c), (d) would unblock the
+1-excluded events that produced the 8 wrong A answers — rejected.
+Deviation magnitude does NOT separate good from bad (audio 155 sits
+between A's 20/21 and 271).
+
+The fix (in `match_vtable`, `tools/kc-tool/kctool.c`, ~25 lines): when
+the wild-outlier gate fires, count the LIS-dropped anchors; if there are
+exactly two and they are adjacent in src_idx (a single contiguous
+block), the pair is a small block of methods that moved together between
+versions — proceed with the LIS subset instead of refusing. A single
+dropped anchor, or two non-adjacent ones, still refuses. The gap,
+extrapolation, corroboration and cross-run agreement checks below still
+guard the interpolated answer. Prototype first in a scratch copy
+(`build/scratch/kctool-graft/kctool-relax.c`); the ported
+`tools/kc-tool/kctool.c` reproduces the scratch output byte-identically.
+
+### Results (`graft-audio-try4.log`, `kc17-audio-try4.decompressed`)
+
+- Phase 2: 104 deferred, **77 resolved** (was 32), **27 still unresolved**
+  (was 72); **22 unique values** (was 46).
+- **24 of the 37 `unordered` values resolved; 0 remain at stage 3.**
+  22 resolved via vtable interpolation, all landing in kc17
+  AppleEmbeddedAudio `__TEXT_EXEC`; 2 data values (`006e420a8`,
+  `006e42c90`) resolved via Private binding, landing in `__DATA_CONST`.
+  Internal spacing is consistent: adjacent src values map to adjacent
+  dst values with equal spacing in 4 pairs (e.g. `005f47318` →
+  `005e1c200` and `005f47320` → `005e1c208`).
+- Output SHA-256 `7c8b918864a395964743ecda166c269f530875aab3af4ce485427d5e2c348a19`.
+- Clean mode: **rc=1, no output** — still BLOCKED.
+- Verification (strict, with the ported kctool): **A output is
+  byte-identical to verify-a16** (SHA-256 `1303d50c…`, 86 correct /
+  0 wrong / 0 lostOther preserved) and **B output is byte-identical to
+  verify-b15** (SHA-256 `2a4c1686…`, 9/9 correct preserved). 0 wrong
+  answers, 0 regressions — exactly as the criterion simulation predicted
+  (A has zero exactly-2-adjacent events, B has zero gate events).
+
+### Caveat
+
+There is NO independent ground truth for the 24 newly resolved audio
+answers (truth-37: all 37 unknown). They pass every internal guard
+(gap, extrapolation, corroboration — each answer lands in
+AppleEmbeddedAudio — cross-run agreement) and land in the correct
+kext + segment with consistent spacing, but the interpolation itself is
+not externally validated. The output remains diagnostic-only.
+
+### Remaining 22 (re-measured with KCTOOL_DEBUG_VTFAIL=1)
+
+| Furthest stage | Count | Values |
+|---|---:|---|
+| 0 `norun` | 4 | `005f4feb4`, `005f4fed4`, `005f4ffac`, `005f4ffcc` (all AppleEmbeddedAudio) |
+| 4 `extrap` | 1 | `006e42c80` (AppleEmbeddedAudio, data) |
+| 4 `gap` | 5 | `005f492a4`, `005f49524`, `005f4952c`, `005f495fc`, `005f4e168` (all AppleEmbeddedAudio) |
+| 5 `conflict` | 1 | `005f42b80` (AppleEmbeddedAudio) |
+| 5 `range` | 4 | `005f50424`, `005f50568`, `005f506fc`, `005f50894` (all AppleEmbeddedAudio) |
+| 5 `zeroslot` | 2 | `005f41558`, `005f4ff4c` (all AppleEmbeddedAudio) |
+| 5 `conflict` | 4 | `005d8797c`, `005d88474`, `005d89b70`, `005d89b98` (all IOHIDFamily) |
+| 1 `fewanchors` | 1 | `006e4e580` (IOMikeyBusFamily) |
+
+Next candidates, in order of size: the 5 `gap` values (likely the offset
+staircase — bracketing anchors from different offset regimes fail the
+equal-gap check; a step-aware interpolation is the candidate), the 4
+`range` values, the 4 IOHIDFamily `conflict` values (corroboration
+extension — the d8e160c precedent resolved 3 of 7 conflicts), the 4
+`norun` values (context-matching candidate from the fixup report),
+`zeroslot` ×2, `extrap` ×1, `fewanchors` ×1.
+
+## Final status (2027-01-01 ~10:45 JST)
+
+**BLOCKED — 22 unique values / 27 slots (was 46 / 72).** The `unordered`
+wall is fully broken (37 → 0 at stage 3) by the paired-move gate
+exemption, with 0 wrong answers and 0 regressions against A (86/0/0)
+and B (9/9). Monotonic improvement across four attempts (49 → 46 → 22
+unique). Every output so far is diagnostic-only (unresolved slots
+substituted with 0), not bootable.
 
 No further polling: per the parent's 04:05 JST instruction the poll loop
 was stopped and not restarted. Any future retry is a fresh manual run
